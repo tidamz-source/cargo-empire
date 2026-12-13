@@ -21,24 +21,24 @@ function genContracts(init){
     for(let i=0;i<n;i++){const c=mkContract(s.id,init);if(c)G.contracts.push(c);}}
   if(G.contracts.length>70)G.contracts.splice(0,G.contracts.length-70);}
 function mkContract(from,init){
-  const S0=SYSM[from];let to=pick(SYS.filter(x=>x.id!==from)).id;if(jumps(from,to)>4&&rnd()<0.6)to=pick(ADJ[from]);
+  const S0=SYSM[from];if(!seen(from))return null;const pool=SYS.filter(x=>x.id!==from&&seen(x.id));if(!pool.length)return null;let to=pick(pool).id;if(jumps(from,to)>4&&rnd()<0.6){const a=ADJ[from].filter(seen);if(a.length)to=pick(a);}
   const days=routeDays(from,to),j=jumps(from,to),roll=rnd();let c;
   const lawless=!FACTIONS[S0.fac].lawful||!FACTIONS[SYSM[to].fac].lawful;
-  if(roll<0.14&&S0.pop>=4&&SYSM[to].pop>=3){const weeks=rint(4,12),pax=pick([30,40,60,60,90,120,180,240]);
+  if(roll<0.14&&S0.pop>=4&&SYSM[to].pop>=3&&F('pax')){const weeks=rint(4,12),pax=pick([30,40,60,60,90,120,180,240]);
     const fare=Math.round(70+days*55);c={type:'pax',pax,weeks,fare,perTrip:pax*fare,reward:pax*fare};}
-  else if(roll<0.26&&(lawless||atWar(from,to))){const g=rnd()<0.5?'arms':'stims',qty=rint(4,30);
+  else if(roll<0.26&&(lawless||atWar(from,to))&&F('contra')){const g=rnd()<0.5?'arms':'stims',qty=rint(4,30);
     c={type:'contra',good:g,qty,reward:Math.round(qty*GOODS[g].base*(2+days*0.8)*(atWar(from,to)?1.6:1)),risk:0.5};}
   else{const goods=Object.keys(GOODS).filter(g=>!GOODS[g].ill);
     const g=goods.sort((a,b)=>(G.sys[from].market[b].s-G.sys[from].market[b].d)-(G.sys[from].market[a].s-G.sys[from].market[a].d)+rnd()*1.6-0.8)[0];
-    const qty=pick([8,12,20,30,40,40,60,80,110,160,240]);let rw=qty*(0.6+days)*(55+GOODS[g].base*0.8)*(0.85+rnd()*0.35);
+    let qty=pick([8,12,20,30,40,40,60,80,110,160,240]);if(G.career){const mx=Math.max(12,...G.ships.map(s=>shipCargo(s)));if(rnd()<0.75)qty=pick([4,6,8,10,12,12,20,30,40,60,80,110,160,240].filter(q=>q<=mx));}let rw=qty*(0.6+days)*(55+GOODS[g].base*0.8)*(0.85+rnd()*0.35);
     const sh=G.sys[to].shortage;if(sh&&sh.g===g)rw*=1.6;
-    const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful?S0.fac:null;if(fac)rw*=1.3;
+    const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful&&F('lab')?S0.fac:null;if(fac)rw*=1.3;
     if(atWar(from,to)&&!init)return null;
     c={type:fac?'faction':'fret',fac,good:g,qty,reward:Math.round(rw)};}
   c.reward=Math.round(c.reward*compFactor(from)/10)*10;
   Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:G.day+Math.ceil(days*2.3+2+rnd()*3)});
   return c;}
-const deG=g=>{const n=GOODS[g].name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
+const deG=g=>{const n=(GOODS[g]||{name:'marchandises'}).name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
 const cTitle=c=>c.type==='pax'?`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name}`:c.type==='contra'?`${c.qty} t ${deG(c.good)} sans manifeste`:`${c.qty} t ${deG(c.good)}`;
 const cKind=c=>({fret:['Fret',PAL.teal],pax:['Passagers',PAL.coral],contra:['Contrebande',PAL.pink],faction:['Contrat '+(c.fac?FACTIONS[c.fac].short:''),'#c9a7ff']})[c.type];
 function fitScore(s,c){if(!canFly(s)||s.state!=='idle'&&s.state!=='mine')return -1;
@@ -60,21 +60,21 @@ function shipPos(s){if(s.state==='move'&&s.path){const a=SYSM[s.path[s.seg]],b=S
 /* --- arrivée dans un système (étape ou destination) --- */
 function nodeRisks(s,sys,final){const c=s.job&&s.job.c,p=pilotById(s.pilot);
   // pirates : blocus, systèmes sans loi
-  let pir=(G.sys[sys].blockade>0?0.28:0)+(FACTIONS[SYSM[sys].fac].lawful?0.004:0.022);pir*=(has('shields')?0.55:1)*(p&&p.traits.includes('prudent')?0.7:1)*G.intensity;
+  let pir=(G.sys[sys].blockade>0?0.28:0)+(FACTIONS[SYSM[sys].fac].lawful?0.004:0.022);pir*=(G.career&&G.rank<2?0.3:1)*(has('shields')?0.55:1)*(p&&p.traits.includes('prudent')?0.7:1)*G.intensity;
   if(rnd()<pir)pirateAttack(s,sys);
   if(c&&c.type==='contra'&&FACTIONS[SYSM[sys].fac].lawful&&s.state!=='broken'){let ins=0.16*(1-MODELS[s.model].stealth)*(p&&p.traits.includes('passeur')?0.65:1)*(has('stealth')?0.75:1);
     if(rnd()<ins){const fine=Math.round(c.reward*0.6);spend(fine,'Amende de douane');G.rep[SYSM[sys].fac]-=12;s.job=null;s.cargo=null;
       log(`Douane à ${SYSM[sys].name} : ${s.name} est fouillé. Cargaison saisie, amende de ${fmtCr(fine)}.`,'bad');toast(`Douane à ${SYSM[sys].name} : cargaison saisie`,'bad');goIdle(s);return false;}}
   return true;}
 function pirateAttack(s,sys){const p=pilotById(s.pilot),c=s.job&&s.job.c,val=c?(c.type==='pax'?c.perTrip:c.reward):20000;
-  if(p&&p.traits.includes('tete')&&rnd()<0.55){p.xp+=40;p.morale=Math.min(100,p.morale+8);s.wear+=12;log(`${p.name} repousse des pirates près de ${SYSM[sys].name} !`,'good');toast(`${p.name} repousse les pirates`,'good');return;}
-  const ransom=Math.round(val*0.35+8000);
-  queueEvent({title:'Abordage pirate',icon:'skull',txt:`Des pirates encerclent ${s.name} près de ${SYSM[sys].name}. Ils exigent ${fmtCr(ransom)} pour laisser passer.`,
+  if(p&&p.traits.includes('tete')&&rnd()<0.55){p.xp+=40;p.morale=Math.min(100,p.morale+8);s.wear+=12;log(`${p.name} repousse des pirates près ${deS(sys)} !`,'good');toast(`${p.name} repousse les pirates`,'good');return;}
+  if(G.career&&G.day<25)return;const ransom=Math.round(val*(G.career&&G.rank<2?0.22:0.35)+(G.career&&G.rank<2?400:8000));
+  queueEvent({title:'Abordage pirate',icon:'skull',txt:`Des pirates encerclent ${s.name} près ${deS(sys)}. Ils exigent ${fmtCr(ransom)} pour laisser passer.`,
     choices:[{t:`Payer ${fmtCr(ransom)}`,f:()=>{spend(ransom,'Rançon');log(`Rançon payée pour ${s.name}.`,'bad');}},
       {t:'Tenter de fuir',f:()=>{if(rnd()<0.5+(has('shields')?0.2:0)){s.wear+=15;log(`${s.name} s'échappe de justesse.`,'good');toast(`${s.name} s'échappe`,'good');}
         else{s.wear+=40;if(c&&c.type!=='pax'){s.job=null;goIdle(s);}log(`${s.name} est pillé et endommagé.`,'bad');toast(`${s.name} pillé`,'bad');}}}],def:1});}
 function arrive(s){
-  const node=s.path?s.path[s.path.length-1]:s.loc;s.loc=node;s.path=null;
+  const node=s.path?s.path[s.path.length-1]:s.loc;s.loc=node;s.path=null;if(G.career&&G.known[node]!==2){reveal(node,true);if(!OFFLINE){toast(`Nouveau système découvert : ${SYSM[node].name}`,'good');setTimeout(()=>mapFit(),50);}log(`Tu découvres ${SYSM[node].name}.`,'good');}
   if(!s.job){goIdle(s);return;}
   const j=s.job,c=j.c;
   if(j.phase==='pickup'){s.state='load';s.timer=0.25;j.phase='loading';return;}
@@ -159,20 +159,20 @@ function daily(day){
     S0.del.p=(S0.del.p||0)*0.967;S0.del.ind=(S0.del.ind||0)*0.967+s.pop*0.12;for(const r of G.rivals){if(r.zone.includes(s.id)||rnd()<0.08)S0.del[r.id]=(S0.del[r.id]||0)*0.967+r.ships*(r.zone.includes(s.id)?0.11:0.02)*(0.6+rnd()*0.8)/Math.max(1,r.zone.length/3);else S0.del[r.id]=(S0.del[r.id]||0)*0.967;}}
   // contrats : expiration, nouveaux, rivaux qui en prennent
   G.contracts=G.contracts.filter(c=>c.expire>day);genContracts();
-  for(const r of G.rivals){if(r.ally)continue;const n=Math.round(r.ships*0.35*r.aggr+rnd());for(let i=0;i<n;i++){const cs=G.contracts.filter(c=>r.zone.includes(c.from));if(cs.length){const c=pick(cs);G.contracts=G.contracts.filter(x=>x!==c);}}}
+  if(F('rivals'))for(const r of G.rivals){if(r.ally)continue;const n=Math.round(r.ships*0.35*r.aggr+rnd());for(let i=0;i<n;i++){const cs=G.contracts.filter(c=>r.zone.includes(c.from));if(cs.length){const c=pick(cs);G.contracts=G.contracts.filter(x=>x!==c);}}}
   // pilotes
-  for(const p of G.pilots){const s=shipById(p.ship);const busy=s&&(s.state==='move'||s.state==='load');p.work=busy?p.work+1:Math.max(0,p.work-3);
+  for(const p of G.pilots){if(p.me)continue;const s=shipById(p.ship);const busy=s&&(s.state==='move'||s.state==='load');p.work=busy?p.work+1:Math.max(0,p.work-3);
     let tgt=55+(p.salary/expectSal(p)-1)*90+(has('training')?10:0)-clamp((p.work-20)*1.2,0,25)+(p.traits.includes('fidele')?10:0);
     p.morale+=(tgt-p.morale)*(p.traits.includes('raleur')?0.12:0.06);p.morale=clamp(p.morale,p.traits.includes('fidele')?30:0,100);
     if(p.leave>0){p.leave--;}
     if(p.morale<18&&!p.traits.includes('fidele')&&rnd()<0.04){quitPilot(p,'démissionne, à bout');}}
-  const avgM=G.pilots.length?G.pilots.reduce((a,p)=>a+p.morale,0)/G.pilots.length:70;
-  if(G.pilots.length>=3&&avgM<34&&rnd()<0.05)strike();
+  const HP=G.pilots.filter(p=>!p.me);const avgM=HP.length?HP.reduce((a,p)=>a+p.morale,0)/HP.length:70;
+  if(HP.length>=3&&avgM<34&&rnd()<0.05)strike();
   // rivaux
-  for(const r of G.rivals)rivalDay(r,day);
+  if(F('rivals'))for(const r of G.rivals)rivalDay(r,day);
   if(day%7===0)weekly(day);
   // événements
-  if(G.evOn&&rnd()<0.075*G.intensity)randomEvent();
+  if(G.evOn&&rnd()<0.075*G.intensity*(G.career&&G.rank<2?0.4:1))randomEvent();
   // guerres
   G.wars=G.wars.filter(w=>--w.days>0);for(const k in G.mods)if(--G.mods[k]<=0)delete G.mods[k];
   // compta
@@ -181,7 +181,7 @@ function daily(day){
   // faillite
   if(G.cash<0){G.flags.neg=(G.flags.neg||0)+1;if(G.flags.neg===7||G.flags.neg===14)toast(`Trésorerie négative depuis ${G.flags.neg} jours : faillite à 21 jours`,'bad');
     if(G.flags.neg>=21)gameOver(false,'Faillite','Ta trésorerie est restée dans le rouge trois semaines. Les créanciers saisissent la flotte.');}else G.flags.neg=0;
-  scenarioCheck();if(!OFFLINE&&day%2===0)saveGame();}
+  scenarioCheck();if(G.career)careerCheck();if(!OFFLINE&&day%2===0)saveGame();}
 function weekly(day){
   // prêts
   for(const l of G.loans){if(G.cash<l.pay){G.credit=Math.max(0,G.credit-15);spend(Math.round(l.pay*0.03),'Pénalité de retard');log('Échéance de prêt payée dans le rouge : ta note de crédit baisse.','bad');}
@@ -242,7 +242,7 @@ function strike(){const bonus=G.pilots.reduce((a,p)=>a+p.salary*8,0);
       {t:'Laisser la grève',f:()=>{for(const s of G.ships)if(s.state==='idle'){s.state='broken';s.timer=3;}for(const p of G.pilots)p.morale+=6;log('Grève : la flotte reste à quai.','bad');}}],def:1});}
 
 /* --- événements aléatoires --- */
-function randomEvent(){const r=rnd();
+function randomEvent(){let r=rnd();if(G.career&&G.rank<2&&(r<0.08||(r>=0.32&&r<0.6)))r=0.62+rnd()*0.3;if(G.career&&G.rank<3&&r>=0.94)r=0.9;
   if(r<0.18){const s=pick(SYS.filter(x=>!FACTIONS[x.fac].lawful||rnd()<0.3));G.sys[s.id].blockade=rint(6,12);log(`Blocus pirate à ${s.name} !`,'bad');toast(`Blocus pirate à ${s.name}`,'bad');}
   else if(r<0.32){const g=pick(['food','meds','chips','he3','alloy','silk']),s=pick(SYS);G.sys[s.id].shortage={g,days:15};for(const n of ADJ[s.id])if(rnd()<0.5)G.sys[n].shortage={g,days:12};
     log(`Pénurie ${deG(g)} autour de ${s.name} : prix et contrats en hausse.`,'warn');toast(`Pénurie ${deG(g)}`,'warn');}
@@ -254,11 +254,12 @@ function randomEvent(){const r=rnd();
     queueEvent({title:'Embargo',icon:'flag',txt:`${cap(FACTIONS[a].the)} et ${FACTIONS[b].the} se déclarent la guerre. Plus de fret légal entre leurs systèmes ; la contrebande entre eux paie double. Chaque camp attend que tu choisisses.`,
       choices:[{t:`Soutenir ${FACTIONS[a].the}`,f:()=>{G.rep[a]+=15;G.rep[b]-=15;}},{t:`Soutenir ${FACTIONS[b].the}`,f:()=>{G.rep[b]+=15;G.rep[a]-=15;}},{t:'Rester neutre',f:()=>{}}],def:2});}}
   else if(r<0.6){const f=pick(Object.keys(FACTIONS));for(const s of SYS)if(s.fac===f)G.sys[s.id].tax=30;log(`${cap(FACTIONS[f].the)} relève${f==='build'||f==='free'?'nt':''} ses taxes : contrats −10 % chez elle.`,'warn');}
-  else if(r<0.88&&G.pilots.length)pilotStory();
+  else if(r<0.88&&G.pilots.some(p=>!p.me))pilotStory();
+  else if(r<0.88){}
   else if(r<0.94){const s=pick(G.ships.filter(s=>s.state==='move'));if(s){const v=rint(20,90)*1000;earn(v,'Épave récupérée');log(`${s.name} récupère une épave dérivante : ${fmtCr(v,true)}.`,'good');toast(`Épave récupérée : ${fmtCr(v,true)}`,'good');}}
-  else{const f=pick(Object.keys(FACTIONS).filter(f=>FACTIONS[f].lawful));const s=pick(SYS.filter(x=>x.fac===f));const c=mkContract(s.id);if(c){c.type='faction';c.fac=f;c.reward=Math.round(c.reward*1.5);c.expire=G.day+10;G.contracts.push(c);
+  else{const f=pick(Object.keys(FACTIONS).filter(f=>FACTIONS[f].lawful));const s=pick(SYS.filter(x=>x.fac===f));const c=mkContract(s.id);if(c&&c.type==='fret'){c.type='faction';c.fac=f;c.reward=Math.round(c.reward*1.5);c.expire=G.day+10;G.contracts.push(c);
     log(`${cap(FACTIONS[f].the)} publie${f==='build'?'nt':''} un contrat d'État bien payé à ${s.name}.`,'good');}}}
-function pilotStory(){const P=G.pilots,p=pick(P),r=rnd();
+function pilotStory(){const P=G.pilots.filter(p=>!p.me),p=pick(P),r=rnd();
   if(r<0.22&&P.length>1){const q=pick(P.filter(x=>x!==p));p.morale=Math.min(100,p.morale+15);q.morale=Math.min(100,q.morale+15);log(`On dit que ${p.name} et ${q.name} se sont rapprochés pendant l'escale. Le moral grimpe.`,'good');}
   else if(r<0.45)queueEvent({title:'Demande d\'augmentation',icon:'crew',txt:`${p.name} estime valoir plus que ${fmtCr(p.salary)} par jour et demande 25 % de plus.`,
     choices:[{t:'Accepter',f:()=>{p.salary=Math.round(p.salary*1.25/10)*10;p.morale=Math.min(100,p.morale+20);}},{t:'Refuser',f:()=>{p.morale-=25;}}],def:1});

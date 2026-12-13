@@ -34,24 +34,26 @@ function mkMarket(s){const m={};for(const g in GOODS){const G0=GOODS[g];
 function priceOf(sysId,g){const m=G.sys[sysId].market[g];let f=Math.sqrt(m.d/m.s);const sh=G.sys[sysId].shortage;if(sh&&sh.g===g)f*=2;return GOODS[g].base*clamp(f,0.4,3);}
 
 function newGame(opt){
-  const sc=SCENARIOS.find(s=>s.id===opt.scen);
-  G={v:1,scen:opt.scen||'sandbox',day:0,speed:1,cash:sc?sc.cash:opt.cash||500000,hq:sc?sc.hq:opt.hq||'prime',coName:opt.coName||'Fret Halo & Cie',
+  const sc=SCENARIOS.find(s=>s.id===opt.scen);const career=opt.scen==='career';
+  G={v:1,scen:opt.scen||'sandbox',career,rank:0,known:{},tut:career?0:-1,ada:{},day:0,speed:1,cash:career?10000:sc?sc.cash:opt.cash||500000,hq:sc?sc.hq:opt.hq||'prime',coName:opt.coName||'Fret Halo & Cie',
     sys:{},contracts:[],ships:[],pilots:[],pool:[],research:{done:[],cur:null,prog:0,budget:1500},loans:[],credit:55,
     shares:{total:1e6,ownShares:780000,price:0,hist:[]},rivals:[],rep:{guild:10,cons:0,frat:-5,build:0,free:0},wars:[],mods:{},
     ledger:[],hist:{value:[],cash:[]},journal:[],flags:{},stats:{deliv:0,earned:0,neg:0},deliv:{},evOn:opt.events!==false,intensity:opt.intensity||1,
-    created:Date.now(),savedAt:Date.now(),tut:sc&&sc.id==='s1'?1:0};
+    created:Date.now(),savedAt:Date.now()};
   for(const s of SYS)G.sys[s.id]={market:mkMarket(s),infra:{hangar:0,depot:0,mine:0,factory:0,workshop:0,station:0},depot:{},recipe:null,blockade:0,shortage:null,tax:0,del:{}};
-  G.sys[G.hq].infra.hangar=1;
-  const ships=sc?sc.ships:(opt.ships||['workhorse','kestrel']);
-  for(const m of ships){const p=mkPilot(2);G.pilots.push(p);addShip(m,G.hq,p);}
+  if(!career)G.sys[G.hq].infra.hangar=1;
+  const ships=career?['kestrel']:sc?sc.ships:(opt.ships||['workhorse','kestrel']);
+  if(career){const me={id:uid(),name:'Toi',me:true,traits:[],skill:2,morale:100,salary:0,xp:0,ship:null,hue:PAL.pink,work:0,leave:0};G.pilots.push(me);const k=addShip('kestrel',G.hq,me);k.wear=38;k.name='Kestrel usagé';}
+  else for(const m of ships){const p=mkPilot(2);G.pilots.push(p);addShip(m,G.hq,p);}
+  reveal(G.hq,true);if(!career)for(const s of SYS)G.known[s.id]=2;
   for(let i=0;i<4;i++)G.pool.push(mkPilot(rint(1,4)));
-  const rv=sc?sc.rivals:(opt.rivals||['vega','kael','orfeu']);
+  const rv=career?['vega','kael','orfeu']:sc?sc.rivals:(opt.rivals||['vega','kael','orfeu']);
   for(const id of rv){const d=RIVALS_DEF.find(r=>r.id===id);G.rivals.push({id:d.id,name:d.name,col:d.col,home:d.home,zone:d.zone.slice(),cash:d.cash,ships:d.ships,aggr:d.aggr,
     rivalry:10,ally:false,priceWar:{},ownedByPlayer:0,price:0,hist:[],vis:[]});}
   for(const r of G.rivals){if(r.zone.includes(G.hq))r.zone=r.zone.filter(z=>z!==G.hq);for(let i=0;i<Math.min(r.ships,6);i++)r.vis.push(mkVis(r));
     for(const z of r.zone)G.sys[z].del[r.id]=r.ships*0.11/Math.max(1,r.zone.length/3)/0.033*0.9;}
   for(const s of SYS)G.sys[s.id].del.ind=s.pop*0.12/0.033;
-  if(!sc||sc.id!=='s1')for(const s of G.ships)s.auto=true;
+  if(!career&&(!sc||sc.id!=='s1'))for(const s of G.ships)s.auto=true;
   for(let i=0;i<5;i++)genContracts(true);
   updShares();log('Fondation de '+G.coName+' à '+SYSM[G.hq].name+'.','info');
   return G;}
@@ -64,13 +66,14 @@ const fleetCap=()=>3+G.sys[G.hq].infra.hangar*3+SYS.reduce((a,s)=>a+(s.id!==G.hq
 const has=t=>G.research.done.includes(t);
 function shipValue(s){return MODELS[s.model].price*0.75*(1-s.wear*0.004);}
 function infraValue(){let v=0;for(const id in G.sys)for(const k in G.sys[id].infra)v+=G.sys[id].infra[k]*INFRA[k].cost*0.6;return v;}
-function avgProfit(n=30){const L=G.ledger.slice(-n);if(!L.length)return 0;return L.reduce((a,x)=>a+x.inc-x.exp,0)/L.length;}
+function avgProfit(n=30){const L=G.ledger.slice(-n);if(!L.length)return 0;return L.reduce((a,x)=>a+x.inc-x.exp,0)/Math.max(L.length,n);}
 function coValue(){if(!G)return 0;let v=G.cash+infraValue();for(const s of G.ships)v+=shipValue(s);
   for(const id in G.sys)for(const g in G.sys[id].depot)v+=G.sys[id].depot[g]*GOODS[g].base*0.7;
   for(const l of G.loans)v-=l.left*l.pay;for(const r of G.rivals)v+=r.ownedByPlayer*rivalValue(r)*0.9;
   return v+Math.max(0,avgProfit())*25;}
 function rivalValue(r){return r.cash+r.ships*520000;}
-function rankOf(v){return v<1e6?['Artisan',0]:v<5e6?['Transporteur',1]:v<2e7?['Compagnie',2]:v<8e7?['Consortium',3]:['Empire',4];}
+const RANKS=[['Indépendant',0],['Artisan',1.5e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
+function rankOf(v){let i=0;RANKS.forEach((r,k)=>{if(v>=r[1])i=k;});return [RANKS[i][0],i];}
 function log(txt,kind){G.journal.push({day:G.day,txt,kind:kind||'info'});if(G.journal.length>160)G.journal.shift();if(typeof onLog==='function')onLog(txt,kind);}
 
 /* --- sauvegardes : 3 emplacements + emplacement actif --- */
@@ -81,3 +84,10 @@ function readSlot(i){try{const d=JSON.parse(localStorage.getItem(SKEY(i))||'null
 function loadSlot(i){const d=readSlot(i);if(!d)return false;G=d;UID=d.uid||5000;try{localStorage.setItem('cargoEmpire.cur',String(i));}catch(e){}return true;}
 function unlocked(){try{return JSON.parse(localStorage.getItem('cargoEmpire.unlock')||'["s1"]');}catch(e){return ['s1'];}}
 function unlock(id){const u=unlocked();if(!u.includes(id)){u.push(id);try{localStorage.setItem('cargoEmpire.unlock',JSON.stringify(u));}catch(e){}}}
+
+/* --- carrière : brouillard et fonctions débloquées par rang --- */
+function reveal(id,visit){if(!G.known)G.known={};if(visit)G.known[id]=2;else if(!G.known[id])G.known[id]=1;if(visit)for(const n of ADJ[id])if(!G.known[n])G.known[n]=1;}
+const seen=id=>!G||!G.career||!!(G.known&&G.known[id]);
+const visited=id=>!G||!G.career||(G.known&&G.known[id]===2);
+const FEAT={buy:1,crew:1,pax:1,rivals:2,infra:2,bank:2,contra:2,lab:3,mine:3,fac:3,bourse:4,station:4};
+function F(k){if(!G||!G.career)return true;if(k==='auto')return G.pilots.some(p=>!p.me);return (G.rank||0)>=(FEAT[k]||0);}

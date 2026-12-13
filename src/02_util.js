@@ -64,3 +64,4 @@ const ICONS={
 const ic=(n,s=20)=>`<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const deS=id=>{const n=SYSM[id].name;if(n.startsWith('Le '))return 'du '+n.slice(3);return /^[AEIOUÉÈÂÎÔÛH]/.test(n)?"d'"+n:'de '+n;};

@@ -56,19 +56,19 @@ function onMapTap(h,x,y){if(!h){popClose();MAP.sel=null;return;}blip('tap');if(h
 function onDeliver(s,pay){if(MAP.sel&&MAP.sel.k==='ship'&&MAP.sel.id===s.id){}blip('cash');}
 function onGameOver(win,title,txt){saveGame();setTimeout(()=>{SPEED_BEFORE=0;G.speed=0;const m=$('#modal'),c=$('#mcard');
   c.innerHTML=`<div class="mic ${win?'good':''}">${ic(win?'star':'flag',30)}</div><h2 class="reveal-in">${esc(title)}</h2><p>${esc(txt)}</p><p class="meta">Valeur finale : ${fmtCr(coValue())} · ${G.stats.deliv} livraisons</p>
-   <div class="mch">${G.scen!=='sandbox'&&win?`<button class="btn wide" data-a="m" data-v="camp">Chapitre suivant</button>`:''}<button class="btn ${win&&G.scen!=='sandbox'?'sec':''} wide" data-a="m" data-v="keep">Continuer en bac à sable</button><button class="btn ghost wide" data-a="m" data-v="main">Menu principal</button></div>`;
+   <div class="mch">${SCENARIOS.some(s=>s.id===G.scen)&&win?`<button class="btn wide" data-a="m" data-v="camp">Chapitre suivant</button>`:''}<button class="btn ${win&&G.scen!=='sandbox'?'sec':''} wide" data-a="m" data-v="keep">Continuer en bac à sable</button><button class="btn ghost wide" data-a="m" data-v="main">Menu principal</button></div>`;
   m._e=null;m.classList.remove('hidden');blip(win?'cash':'bad');spring('modal',0.9,1,v=>{c.style.transform=`scale(${v})`;c.style.opacity=clamp((v-0.9)/0.1,0,1);},{response:0.3});},400);}
 
 /* --- menu principal --- */
 let MENU_STATE='main',NEWOPT=null;
-function showMenu(state){MENU_STATE=state||'main';if(G&&!G.demo){saveGame();}const m=$('#menu');m.classList.remove('hidden');document.body.classList.add('inmenu');renderMenu();if(PANEL.open)closePanel();popClose();}
+function showMenu(state){MENU_STATE=state||'main';coachHide();if(G&&!G.demo){saveGame();}const m=$('#menu');m.classList.remove('hidden');document.body.classList.add('inmenu');renderMenu();if(PANEL.open)closePanel();popClose();}
 function hideMenu(){$('#menu').classList.add('hidden');document.body.classList.remove('inmenu');}
 function slotTxt(i){const d=readSlot(i);if(!d)return null;const sc=SCENARIOS.find(s=>s.id===d.scen);const ago=Math.round((Date.now()-d.savedAt)/60000);
   return `${esc(d.coName)} · ${sc?esc(sc.sub):'Bac à sable'} · ${fmtDate(d.day).txt} · ${fmtCr(d.cash)} · ${ago<60?ago+' min':ago<1440?Math.round(ago/60)+' h':Math.round(ago/1440)+' j'}`;}
 function renderMenu(){const m=$('#menu'),cur=slotCur(),cont=readSlot(cur),U=unlocked();let body='';
   if(MENU_STATE==='main')body=`${cont?`<button class="mbtn pri" data-a="m" data-v="continue"><b>Continuer</b><small>${slotTxt(cur)}</small></button>`:''}
-    <button class="mbtn ${cont?'':'pri'}" data-a="m" data-v="camp"><b>Campagne</b><small>3 chapitres à objectifs</small></button>
-    <button class="mbtn" data-a="m" data-v="sand"><b>Bac à sable</b><small>Ta compagnie, tes règles, sans fin</small></button>
+    <button class="mbtn ${cont?'':'pri'}" data-a="m" data-v="career"><b>Nouvelle carrière</b><small>Un Kestrel usagé, 10 000 cr, et Ada pour te guider</small></button>
+    <button class="mbtn" data-a="m" data-v="sand"><b>Bac à sable</b><small>Tout débloqué, tes règles, sans fin</small></button>
     <button class="mbtn" data-a="m" data-v="load"><b>Charger</b><small>3 emplacements de sauvegarde</small></button>
     <button class="mbtn" data-a="m" data-v="opts"><b>Réglages</b><small>Sons, vibrations</small></button>`;
   else if(MENU_STATE==='camp')body=SCENARIOS.map(s=>{const lk=!U.includes(s.id);return `<button class="mbtn ${lk?'lk':''}" data-a="m" data-v="scen" data-s="${s.id}" ${lk?'disabled':''}><b>${esc(s.sub)} · ${esc(s.name)}</b><small>${lk?'Termine le chapitre précédent':esc(s.desc)}</small><small class="goalm">${lk?'':esc(s.goal)+' · '+s.limit+' jours'}</small></button>`;}).join('')+back();
@@ -89,6 +89,7 @@ function menuAct(v,b){blip('tap');
   if(v==='main'||v==='camp'||v==='sand'||v==='load'||v==='opts'){if(v==='main'&&G&&G.over&&!G.demo){}MENU_STATE=v;$('#modal').classList.add('hidden');$('#menu').classList.remove('hidden');renderMenu();return;}
   if(v==='continue'){if(loadSlot(slotCur()))startLoaded();return;}
   if(v==='scen'){PEND={scen:b.dataset.s};MENU_STATE='slots';renderMenu();return;}
+  if(v==='career'){PEND={scen:'career',coName:'Fret Halo & Cie'};MENU_STATE='slots';renderMenu();return;}
   if(v==='opt'){const k=b.dataset.k;NEWOPT[k]=k==='hq'?b.dataset.x:+b.dataset.x;const n=$('#mName');if(n)NEWOPT.coName=n.value||NEWOPT.coName;renderMenu();return;}
   if(v==='slots'){const n=$('#mName');if(n)NEWOPT.coName=n.value.trim()||'Ma compagnie';PEND={scen:'sandbox',...NEWOPT,rivals:['vega','kael','orfeu'].slice(0,NEWOPT.rivals)};MENU_STATE='slots';renderMenu();return;}
   if(v==='newin'){const i=+b.dataset.i;if(readSlot(i)&&!b.dataset.armed){confirmInline(b,`<b>Écraser l'emplacement ${i} ?</b><small>Touche encore pour confirmer</small>`,()=>{});return;}
@@ -96,10 +97,11 @@ function menuAct(v,b){blip('tap');
   if(v==='loadin'){if(loadSlot(+b.dataset.i))startLoaded();return;}
   if(v==='del'){confirmInline(b,'Sûr ?',()=>{try{localStorage.removeItem(SKEY(+b.dataset.i));}catch(e){}renderMenu();});return;}
   if(v==='keep'){G.over=null;G.scen='sandbox';G.speed=1;$('#modal').classList.add('hidden');saveGame();topUpdate();return;}}
-function startLoaded(fresh){hideMenu();$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
+function startLoaded(fresh){hideMenu();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
   if(!fresh){const rep=offlineCatchUp();if(rep&&rep.days>0.2){queueEvent({title:'Pendant ton absence',icon:'spark',good:true,txt:`${rep.h.toFixed(1).replace('.',',')} h d'absence, soit ${rep.days.toFixed(1).replace('.',',')} jours de jeu. Tes pilotes ont fait ${rep.deliv} livraison${rep.deliv>1?'s':''} : ${fmtCr(rep.cash,true)}.`,choices:[{t:'Reprendre la main',f:()=>{}}],def:0});}}
-  MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();
-  if(fresh&&G.scen==='s1')setTimeout(()=>queueEvent({title:'L\'héritage d\'Ada',icon:'flag',good:true,txt:'Ada t\'a laissé un vieux Workhorse et une licence. Ouvre Contrats, choisis une livraison et affecte-lui ton vaisseau. Coche « pilote automatique » dans Flotte pour qu\'il travaille seul. Objectif : 3 M cr de valeur en un an.',choices:[{t:'Au travail',f:()=>{openTab('contracts');}}],def:0}),500);
+  MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();if(!fresh&&G.career&&G.tut>=0&&G.tut<TUT.length)setTimeout(tutShow,300);
+  if(fresh&&G.career){G.speed=0;setTimeout(()=>{tutStart();topUpdate();},400);}
+  else if(fresh&&G.scen==='s1')setTimeout(()=>queueEvent({title:'L\'héritage d\'Ada',icon:'flag',good:true,txt:'Ada t\'a laissé un vieux Workhorse et une licence. Ouvre Contrats, choisis une livraison et affecte-lui ton vaisseau. Coche « pilote automatique » dans Flotte pour qu\'il travaille seul. Objectif : 3 M cr de valeur en un an.',choices:[{t:'Au travail',f:()=>{openTab('contracts');}}],def:0}),500);
   else if(fresh){const sc=SCENARIOS.find(s=>s.id===G.scen);if(sc)setTimeout(()=>queueEvent({title:sc.name,icon:'flag',good:true,txt:sc.desc+' Objectif : '+sc.goal.charAt(0).toLowerCase()+sc.goal.slice(1)+' en '+sc.limit+' jours.',choices:[{t:'C\'est parti',f:()=>{}}],def:0}),500);}}
 
 /* --- boucle --- */

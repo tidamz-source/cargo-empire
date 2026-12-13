@@ -148,6 +148,13 @@ abbr{text-decoration:none}
 body.inmenu #top,body.inmenu #rail,body.inmenu #goal,body.inmenu #ticker,body.inmenu #toasts{display:none}
 
 @media (max-height:440px){#toasts{left:calc(8px + var(--safe-l));transform:none;top:auto;bottom:58px;align-items:flex-start;flex-direction:column-reverse}}
+/* mentor */
+#coach{position:fixed;left:calc(8px + var(--safe-l));bottom:62px;width:min(400px,46vw);border-radius:16px;padding:12px 12px 12px 12px;display:none;gap:12px;z-index:25;align-items:flex-start;border:1px solid rgba(238,34,125,.35)}
+#coach.show{display:flex}#coach .cb{flex:1;display:flex;flex-direction:column;gap:6px}#coach .cb b{font-size:15px}#coach .cb p{margin:0;font-size:13.5px;line-height:1.45;color:#eadff3}#coach .btn{align-self:flex-start}
+#coach .cstep{color:var(--mut);font-size:11px}.av.ada{width:40px;height:40px;background:var(--pink);font-size:17px}
+.spot{position:relative;z-index:24;animation:spot 1.3s ease-in-out infinite;border-radius:12px}
+@keyframes spot{0%,100%{box-shadow:0 0 0 2px rgba(238,34,125,.9),0 0 0 6px rgba(238,34,125,.25)}50%{box-shadow:0 0 0 2px rgba(238,34,125,.9),0 0 0 12px rgba(238,34,125,0)}}
+@media (max-height:440px){#coach{bottom:56px;width:min(380px,48vw);padding:9px}#coach .cb p{font-size:12.5px}.av.ada{width:32px;height:32px}}
 </style>
 </head>
 <body>
@@ -327,6 +334,7 @@ const ICONS={
 const ic=(n,s=20)=>`<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const deS=id=>{const n=SYSM[id].name;if(n.startsWith('Le '))return 'du '+n.slice(3);return /^[AEIOUÉÈÂÎÔÛH]/.test(n)?"d'"+n:'de '+n;};
 
 /* ===== état, graphe, création de partie, sauvegardes ===== */
 const SYSM=Object.fromEntries(SYS.map(s=>[s.id,s]));
@@ -364,24 +372,26 @@ function mkMarket(s){const m={};for(const g in GOODS){const G0=GOODS[g];
 function priceOf(sysId,g){const m=G.sys[sysId].market[g];let f=Math.sqrt(m.d/m.s);const sh=G.sys[sysId].shortage;if(sh&&sh.g===g)f*=2;return GOODS[g].base*clamp(f,0.4,3);}
 
 function newGame(opt){
-  const sc=SCENARIOS.find(s=>s.id===opt.scen);
-  G={v:1,scen:opt.scen||'sandbox',day:0,speed:1,cash:sc?sc.cash:opt.cash||500000,hq:sc?sc.hq:opt.hq||'prime',coName:opt.coName||'Fret Halo & Cie',
+  const sc=SCENARIOS.find(s=>s.id===opt.scen);const career=opt.scen==='career';
+  G={v:1,scen:opt.scen||'sandbox',career,rank:0,known:{},tut:career?0:-1,ada:{},day:0,speed:1,cash:career?10000:sc?sc.cash:opt.cash||500000,hq:sc?sc.hq:opt.hq||'prime',coName:opt.coName||'Fret Halo & Cie',
     sys:{},contracts:[],ships:[],pilots:[],pool:[],research:{done:[],cur:null,prog:0,budget:1500},loans:[],credit:55,
     shares:{total:1e6,ownShares:780000,price:0,hist:[]},rivals:[],rep:{guild:10,cons:0,frat:-5,build:0,free:0},wars:[],mods:{},
     ledger:[],hist:{value:[],cash:[]},journal:[],flags:{},stats:{deliv:0,earned:0,neg:0},deliv:{},evOn:opt.events!==false,intensity:opt.intensity||1,
-    created:Date.now(),savedAt:Date.now(),tut:sc&&sc.id==='s1'?1:0};
+    created:Date.now(),savedAt:Date.now()};
   for(const s of SYS)G.sys[s.id]={market:mkMarket(s),infra:{hangar:0,depot:0,mine:0,factory:0,workshop:0,station:0},depot:{},recipe:null,blockade:0,shortage:null,tax:0,del:{}};
-  G.sys[G.hq].infra.hangar=1;
-  const ships=sc?sc.ships:(opt.ships||['workhorse','kestrel']);
-  for(const m of ships){const p=mkPilot(2);G.pilots.push(p);addShip(m,G.hq,p);}
+  if(!career)G.sys[G.hq].infra.hangar=1;
+  const ships=career?['kestrel']:sc?sc.ships:(opt.ships||['workhorse','kestrel']);
+  if(career){const me={id:uid(),name:'Toi',me:true,traits:[],skill:2,morale:100,salary:0,xp:0,ship:null,hue:PAL.pink,work:0,leave:0};G.pilots.push(me);const k=addShip('kestrel',G.hq,me);k.wear=38;k.name='Kestrel usagé';}
+  else for(const m of ships){const p=mkPilot(2);G.pilots.push(p);addShip(m,G.hq,p);}
+  reveal(G.hq,true);if(!career)for(const s of SYS)G.known[s.id]=2;
   for(let i=0;i<4;i++)G.pool.push(mkPilot(rint(1,4)));
-  const rv=sc?sc.rivals:(opt.rivals||['vega','kael','orfeu']);
+  const rv=career?['vega','kael','orfeu']:sc?sc.rivals:(opt.rivals||['vega','kael','orfeu']);
   for(const id of rv){const d=RIVALS_DEF.find(r=>r.id===id);G.rivals.push({id:d.id,name:d.name,col:d.col,home:d.home,zone:d.zone.slice(),cash:d.cash,ships:d.ships,aggr:d.aggr,
     rivalry:10,ally:false,priceWar:{},ownedByPlayer:0,price:0,hist:[],vis:[]});}
   for(const r of G.rivals){if(r.zone.includes(G.hq))r.zone=r.zone.filter(z=>z!==G.hq);for(let i=0;i<Math.min(r.ships,6);i++)r.vis.push(mkVis(r));
     for(const z of r.zone)G.sys[z].del[r.id]=r.ships*0.11/Math.max(1,r.zone.length/3)/0.033*0.9;}
   for(const s of SYS)G.sys[s.id].del.ind=s.pop*0.12/0.033;
-  if(!sc||sc.id!=='s1')for(const s of G.ships)s.auto=true;
+  if(!career&&(!sc||sc.id!=='s1'))for(const s of G.ships)s.auto=true;
   for(let i=0;i<5;i++)genContracts(true);
   updShares();log('Fondation de '+G.coName+' à '+SYSM[G.hq].name+'.','info');
   return G;}
@@ -394,13 +404,14 @@ const fleetCap=()=>3+G.sys[G.hq].infra.hangar*3+SYS.reduce((a,s)=>a+(s.id!==G.hq
 const has=t=>G.research.done.includes(t);
 function shipValue(s){return MODELS[s.model].price*0.75*(1-s.wear*0.004);}
 function infraValue(){let v=0;for(const id in G.sys)for(const k in G.sys[id].infra)v+=G.sys[id].infra[k]*INFRA[k].cost*0.6;return v;}
-function avgProfit(n=30){const L=G.ledger.slice(-n);if(!L.length)return 0;return L.reduce((a,x)=>a+x.inc-x.exp,0)/L.length;}
+function avgProfit(n=30){const L=G.ledger.slice(-n);if(!L.length)return 0;return L.reduce((a,x)=>a+x.inc-x.exp,0)/Math.max(L.length,n);}
 function coValue(){if(!G)return 0;let v=G.cash+infraValue();for(const s of G.ships)v+=shipValue(s);
   for(const id in G.sys)for(const g in G.sys[id].depot)v+=G.sys[id].depot[g]*GOODS[g].base*0.7;
   for(const l of G.loans)v-=l.left*l.pay;for(const r of G.rivals)v+=r.ownedByPlayer*rivalValue(r)*0.9;
   return v+Math.max(0,avgProfit())*25;}
 function rivalValue(r){return r.cash+r.ships*520000;}
-function rankOf(v){return v<1e6?['Artisan',0]:v<5e6?['Transporteur',1]:v<2e7?['Compagnie',2]:v<8e7?['Consortium',3]:['Empire',4];}
+const RANKS=[['Indépendant',0],['Artisan',1.5e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
+function rankOf(v){let i=0;RANKS.forEach((r,k)=>{if(v>=r[1])i=k;});return [RANKS[i][0],i];}
 function log(txt,kind){G.journal.push({day:G.day,txt,kind:kind||'info'});if(G.journal.length>160)G.journal.shift();if(typeof onLog==='function')onLog(txt,kind);}
 
 /* --- sauvegardes : 3 emplacements + emplacement actif --- */
@@ -411,6 +422,13 @@ function readSlot(i){try{const d=JSON.parse(localStorage.getItem(SKEY(i))||'null
 function loadSlot(i){const d=readSlot(i);if(!d)return false;G=d;UID=d.uid||5000;try{localStorage.setItem('cargoEmpire.cur',String(i));}catch(e){}return true;}
 function unlocked(){try{return JSON.parse(localStorage.getItem('cargoEmpire.unlock')||'["s1"]');}catch(e){return ['s1'];}}
 function unlock(id){const u=unlocked();if(!u.includes(id)){u.push(id);try{localStorage.setItem('cargoEmpire.unlock',JSON.stringify(u));}catch(e){}}}
+
+/* --- carrière : brouillard et fonctions débloquées par rang --- */
+function reveal(id,visit){if(!G.known)G.known={};if(visit)G.known[id]=2;else if(!G.known[id])G.known[id]=1;if(visit)for(const n of ADJ[id])if(!G.known[n])G.known[n]=1;}
+const seen=id=>!G||!G.career||!!(G.known&&G.known[id]);
+const visited=id=>!G||!G.career||(G.known&&G.known[id]===2);
+const FEAT={buy:1,crew:1,pax:1,rivals:2,infra:2,bank:2,contra:2,lab:3,mine:3,fac:3,bourse:4,station:4};
+function F(k){if(!G||!G.career)return true;if(k==='auto')return G.pilots.some(p=>!p.me);return (G.rank||0)>=(FEAT[k]||0);}
 
 /* ===== simulation ===== */
 let EV_QUEUE=[];          // événements à choix en attente (modales)
@@ -435,24 +453,24 @@ function genContracts(init){
     for(let i=0;i<n;i++){const c=mkContract(s.id,init);if(c)G.contracts.push(c);}}
   if(G.contracts.length>70)G.contracts.splice(0,G.contracts.length-70);}
 function mkContract(from,init){
-  const S0=SYSM[from];let to=pick(SYS.filter(x=>x.id!==from)).id;if(jumps(from,to)>4&&rnd()<0.6)to=pick(ADJ[from]);
+  const S0=SYSM[from];if(!seen(from))return null;const pool=SYS.filter(x=>x.id!==from&&seen(x.id));if(!pool.length)return null;let to=pick(pool).id;if(jumps(from,to)>4&&rnd()<0.6){const a=ADJ[from].filter(seen);if(a.length)to=pick(a);}
   const days=routeDays(from,to),j=jumps(from,to),roll=rnd();let c;
   const lawless=!FACTIONS[S0.fac].lawful||!FACTIONS[SYSM[to].fac].lawful;
-  if(roll<0.14&&S0.pop>=4&&SYSM[to].pop>=3){const weeks=rint(4,12),pax=pick([30,40,60,60,90,120,180,240]);
+  if(roll<0.14&&S0.pop>=4&&SYSM[to].pop>=3&&F('pax')){const weeks=rint(4,12),pax=pick([30,40,60,60,90,120,180,240]);
     const fare=Math.round(70+days*55);c={type:'pax',pax,weeks,fare,perTrip:pax*fare,reward:pax*fare};}
-  else if(roll<0.26&&(lawless||atWar(from,to))){const g=rnd()<0.5?'arms':'stims',qty=rint(4,30);
+  else if(roll<0.26&&(lawless||atWar(from,to))&&F('contra')){const g=rnd()<0.5?'arms':'stims',qty=rint(4,30);
     c={type:'contra',good:g,qty,reward:Math.round(qty*GOODS[g].base*(2+days*0.8)*(atWar(from,to)?1.6:1)),risk:0.5};}
   else{const goods=Object.keys(GOODS).filter(g=>!GOODS[g].ill);
     const g=goods.sort((a,b)=>(G.sys[from].market[b].s-G.sys[from].market[b].d)-(G.sys[from].market[a].s-G.sys[from].market[a].d)+rnd()*1.6-0.8)[0];
-    const qty=pick([8,12,20,30,40,40,60,80,110,160,240]);let rw=qty*(0.6+days)*(55+GOODS[g].base*0.8)*(0.85+rnd()*0.35);
+    let qty=pick([8,12,20,30,40,40,60,80,110,160,240]);if(G.career){const mx=Math.max(12,...G.ships.map(s=>shipCargo(s)));if(rnd()<0.75)qty=pick([4,6,8,10,12,12,20,30,40,60,80,110,160,240].filter(q=>q<=mx));}let rw=qty*(0.6+days)*(55+GOODS[g].base*0.8)*(0.85+rnd()*0.35);
     const sh=G.sys[to].shortage;if(sh&&sh.g===g)rw*=1.6;
-    const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful?S0.fac:null;if(fac)rw*=1.3;
+    const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful&&F('lab')?S0.fac:null;if(fac)rw*=1.3;
     if(atWar(from,to)&&!init)return null;
     c={type:fac?'faction':'fret',fac,good:g,qty,reward:Math.round(rw)};}
   c.reward=Math.round(c.reward*compFactor(from)/10)*10;
   Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:G.day+Math.ceil(days*2.3+2+rnd()*3)});
   return c;}
-const deG=g=>{const n=GOODS[g].name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
+const deG=g=>{const n=(GOODS[g]||{name:'marchandises'}).name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
 const cTitle=c=>c.type==='pax'?`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name}`:c.type==='contra'?`${c.qty} t ${deG(c.good)} sans manifeste`:`${c.qty} t ${deG(c.good)}`;
 const cKind=c=>({fret:['Fret',PAL.teal],pax:['Passagers',PAL.coral],contra:['Contrebande',PAL.pink],faction:['Contrat '+(c.fac?FACTIONS[c.fac].short:''),'#c9a7ff']})[c.type];
 function fitScore(s,c){if(!canFly(s)||s.state!=='idle'&&s.state!=='mine')return -1;
@@ -474,21 +492,21 @@ function shipPos(s){if(s.state==='move'&&s.path){const a=SYSM[s.path[s.seg]],b=S
 /* --- arrivée dans un système (étape ou destination) --- */
 function nodeRisks(s,sys,final){const c=s.job&&s.job.c,p=pilotById(s.pilot);
   // pirates : blocus, systèmes sans loi
-  let pir=(G.sys[sys].blockade>0?0.28:0)+(FACTIONS[SYSM[sys].fac].lawful?0.004:0.022);pir*=(has('shields')?0.55:1)*(p&&p.traits.includes('prudent')?0.7:1)*G.intensity;
+  let pir=(G.sys[sys].blockade>0?0.28:0)+(FACTIONS[SYSM[sys].fac].lawful?0.004:0.022);pir*=(G.career&&G.rank<2?0.3:1)*(has('shields')?0.55:1)*(p&&p.traits.includes('prudent')?0.7:1)*G.intensity;
   if(rnd()<pir)pirateAttack(s,sys);
   if(c&&c.type==='contra'&&FACTIONS[SYSM[sys].fac].lawful&&s.state!=='broken'){let ins=0.16*(1-MODELS[s.model].stealth)*(p&&p.traits.includes('passeur')?0.65:1)*(has('stealth')?0.75:1);
     if(rnd()<ins){const fine=Math.round(c.reward*0.6);spend(fine,'Amende de douane');G.rep[SYSM[sys].fac]-=12;s.job=null;s.cargo=null;
       log(`Douane à ${SYSM[sys].name} : ${s.name} est fouillé. Cargaison saisie, amende de ${fmtCr(fine)}.`,'bad');toast(`Douane à ${SYSM[sys].name} : cargaison saisie`,'bad');goIdle(s);return false;}}
   return true;}
 function pirateAttack(s,sys){const p=pilotById(s.pilot),c=s.job&&s.job.c,val=c?(c.type==='pax'?c.perTrip:c.reward):20000;
-  if(p&&p.traits.includes('tete')&&rnd()<0.55){p.xp+=40;p.morale=Math.min(100,p.morale+8);s.wear+=12;log(`${p.name} repousse des pirates près de ${SYSM[sys].name} !`,'good');toast(`${p.name} repousse les pirates`,'good');return;}
-  const ransom=Math.round(val*0.35+8000);
-  queueEvent({title:'Abordage pirate',icon:'skull',txt:`Des pirates encerclent ${s.name} près de ${SYSM[sys].name}. Ils exigent ${fmtCr(ransom)} pour laisser passer.`,
+  if(p&&p.traits.includes('tete')&&rnd()<0.55){p.xp+=40;p.morale=Math.min(100,p.morale+8);s.wear+=12;log(`${p.name} repousse des pirates près ${deS(sys)} !`,'good');toast(`${p.name} repousse les pirates`,'good');return;}
+  if(G.career&&G.day<25)return;const ransom=Math.round(val*(G.career&&G.rank<2?0.22:0.35)+(G.career&&G.rank<2?400:8000));
+  queueEvent({title:'Abordage pirate',icon:'skull',txt:`Des pirates encerclent ${s.name} près ${deS(sys)}. Ils exigent ${fmtCr(ransom)} pour laisser passer.`,
     choices:[{t:`Payer ${fmtCr(ransom)}`,f:()=>{spend(ransom,'Rançon');log(`Rançon payée pour ${s.name}.`,'bad');}},
       {t:'Tenter de fuir',f:()=>{if(rnd()<0.5+(has('shields')?0.2:0)){s.wear+=15;log(`${s.name} s'échappe de justesse.`,'good');toast(`${s.name} s'échappe`,'good');}
         else{s.wear+=40;if(c&&c.type!=='pax'){s.job=null;goIdle(s);}log(`${s.name} est pillé et endommagé.`,'bad');toast(`${s.name} pillé`,'bad');}}}],def:1});}
 function arrive(s){
-  const node=s.path?s.path[s.path.length-1]:s.loc;s.loc=node;s.path=null;
+  const node=s.path?s.path[s.path.length-1]:s.loc;s.loc=node;s.path=null;if(G.career&&G.known[node]!==2){reveal(node,true);if(!OFFLINE){toast(`Nouveau système découvert : ${SYSM[node].name}`,'good');setTimeout(()=>mapFit(),50);}log(`Tu découvres ${SYSM[node].name}.`,'good');}
   if(!s.job){goIdle(s);return;}
   const j=s.job,c=j.c;
   if(j.phase==='pickup'){s.state='load';s.timer=0.25;j.phase='loading';return;}
@@ -573,20 +591,20 @@ function daily(day){
     S0.del.p=(S0.del.p||0)*0.967;S0.del.ind=(S0.del.ind||0)*0.967+s.pop*0.12;for(const r of G.rivals){if(r.zone.includes(s.id)||rnd()<0.08)S0.del[r.id]=(S0.del[r.id]||0)*0.967+r.ships*(r.zone.includes(s.id)?0.11:0.02)*(0.6+rnd()*0.8)/Math.max(1,r.zone.length/3);else S0.del[r.id]=(S0.del[r.id]||0)*0.967;}}
   // contrats : expiration, nouveaux, rivaux qui en prennent
   G.contracts=G.contracts.filter(c=>c.expire>day);genContracts();
-  for(const r of G.rivals){if(r.ally)continue;const n=Math.round(r.ships*0.35*r.aggr+rnd());for(let i=0;i<n;i++){const cs=G.contracts.filter(c=>r.zone.includes(c.from));if(cs.length){const c=pick(cs);G.contracts=G.contracts.filter(x=>x!==c);}}}
+  if(F('rivals'))for(const r of G.rivals){if(r.ally)continue;const n=Math.round(r.ships*0.35*r.aggr+rnd());for(let i=0;i<n;i++){const cs=G.contracts.filter(c=>r.zone.includes(c.from));if(cs.length){const c=pick(cs);G.contracts=G.contracts.filter(x=>x!==c);}}}
   // pilotes
-  for(const p of G.pilots){const s=shipById(p.ship);const busy=s&&(s.state==='move'||s.state==='load');p.work=busy?p.work+1:Math.max(0,p.work-3);
+  for(const p of G.pilots){if(p.me)continue;const s=shipById(p.ship);const busy=s&&(s.state==='move'||s.state==='load');p.work=busy?p.work+1:Math.max(0,p.work-3);
     let tgt=55+(p.salary/expectSal(p)-1)*90+(has('training')?10:0)-clamp((p.work-20)*1.2,0,25)+(p.traits.includes('fidele')?10:0);
     p.morale+=(tgt-p.morale)*(p.traits.includes('raleur')?0.12:0.06);p.morale=clamp(p.morale,p.traits.includes('fidele')?30:0,100);
     if(p.leave>0){p.leave--;}
     if(p.morale<18&&!p.traits.includes('fidele')&&rnd()<0.04){quitPilot(p,'démissionne, à bout');}}
-  const avgM=G.pilots.length?G.pilots.reduce((a,p)=>a+p.morale,0)/G.pilots.length:70;
-  if(G.pilots.length>=3&&avgM<34&&rnd()<0.05)strike();
+  const HP=G.pilots.filter(p=>!p.me);const avgM=HP.length?HP.reduce((a,p)=>a+p.morale,0)/HP.length:70;
+  if(HP.length>=3&&avgM<34&&rnd()<0.05)strike();
   // rivaux
-  for(const r of G.rivals)rivalDay(r,day);
+  if(F('rivals'))for(const r of G.rivals)rivalDay(r,day);
   if(day%7===0)weekly(day);
   // événements
-  if(G.evOn&&rnd()<0.075*G.intensity)randomEvent();
+  if(G.evOn&&rnd()<0.075*G.intensity*(G.career&&G.rank<2?0.4:1))randomEvent();
   // guerres
   G.wars=G.wars.filter(w=>--w.days>0);for(const k in G.mods)if(--G.mods[k]<=0)delete G.mods[k];
   // compta
@@ -595,7 +613,7 @@ function daily(day){
   // faillite
   if(G.cash<0){G.flags.neg=(G.flags.neg||0)+1;if(G.flags.neg===7||G.flags.neg===14)toast(`Trésorerie négative depuis ${G.flags.neg} jours : faillite à 21 jours`,'bad');
     if(G.flags.neg>=21)gameOver(false,'Faillite','Ta trésorerie est restée dans le rouge trois semaines. Les créanciers saisissent la flotte.');}else G.flags.neg=0;
-  scenarioCheck();if(!OFFLINE&&day%2===0)saveGame();}
+  scenarioCheck();if(G.career)careerCheck();if(!OFFLINE&&day%2===0)saveGame();}
 function weekly(day){
   // prêts
   for(const l of G.loans){if(G.cash<l.pay){G.credit=Math.max(0,G.credit-15);spend(Math.round(l.pay*0.03),'Pénalité de retard');log('Échéance de prêt payée dans le rouge : ta note de crédit baisse.','bad');}
@@ -656,7 +674,7 @@ function strike(){const bonus=G.pilots.reduce((a,p)=>a+p.salary*8,0);
       {t:'Laisser la grève',f:()=>{for(const s of G.ships)if(s.state==='idle'){s.state='broken';s.timer=3;}for(const p of G.pilots)p.morale+=6;log('Grève : la flotte reste à quai.','bad');}}],def:1});}
 
 /* --- événements aléatoires --- */
-function randomEvent(){const r=rnd();
+function randomEvent(){let r=rnd();if(G.career&&G.rank<2&&(r<0.08||(r>=0.32&&r<0.6)))r=0.62+rnd()*0.3;if(G.career&&G.rank<3&&r>=0.94)r=0.9;
   if(r<0.18){const s=pick(SYS.filter(x=>!FACTIONS[x.fac].lawful||rnd()<0.3));G.sys[s.id].blockade=rint(6,12);log(`Blocus pirate à ${s.name} !`,'bad');toast(`Blocus pirate à ${s.name}`,'bad');}
   else if(r<0.32){const g=pick(['food','meds','chips','he3','alloy','silk']),s=pick(SYS);G.sys[s.id].shortage={g,days:15};for(const n of ADJ[s.id])if(rnd()<0.5)G.sys[n].shortage={g,days:12};
     log(`Pénurie ${deG(g)} autour de ${s.name} : prix et contrats en hausse.`,'warn');toast(`Pénurie ${deG(g)}`,'warn');}
@@ -668,11 +686,12 @@ function randomEvent(){const r=rnd();
     queueEvent({title:'Embargo',icon:'flag',txt:`${cap(FACTIONS[a].the)} et ${FACTIONS[b].the} se déclarent la guerre. Plus de fret légal entre leurs systèmes ; la contrebande entre eux paie double. Chaque camp attend que tu choisisses.`,
       choices:[{t:`Soutenir ${FACTIONS[a].the}`,f:()=>{G.rep[a]+=15;G.rep[b]-=15;}},{t:`Soutenir ${FACTIONS[b].the}`,f:()=>{G.rep[b]+=15;G.rep[a]-=15;}},{t:'Rester neutre',f:()=>{}}],def:2});}}
   else if(r<0.6){const f=pick(Object.keys(FACTIONS));for(const s of SYS)if(s.fac===f)G.sys[s.id].tax=30;log(`${cap(FACTIONS[f].the)} relève${f==='build'||f==='free'?'nt':''} ses taxes : contrats −10 % chez elle.`,'warn');}
-  else if(r<0.88&&G.pilots.length)pilotStory();
+  else if(r<0.88&&G.pilots.some(p=>!p.me))pilotStory();
+  else if(r<0.88){}
   else if(r<0.94){const s=pick(G.ships.filter(s=>s.state==='move'));if(s){const v=rint(20,90)*1000;earn(v,'Épave récupérée');log(`${s.name} récupère une épave dérivante : ${fmtCr(v,true)}.`,'good');toast(`Épave récupérée : ${fmtCr(v,true)}`,'good');}}
-  else{const f=pick(Object.keys(FACTIONS).filter(f=>FACTIONS[f].lawful));const s=pick(SYS.filter(x=>x.fac===f));const c=mkContract(s.id);if(c){c.type='faction';c.fac=f;c.reward=Math.round(c.reward*1.5);c.expire=G.day+10;G.contracts.push(c);
+  else{const f=pick(Object.keys(FACTIONS).filter(f=>FACTIONS[f].lawful));const s=pick(SYS.filter(x=>x.fac===f));const c=mkContract(s.id);if(c&&c.type==='fret'){c.type='faction';c.fac=f;c.reward=Math.round(c.reward*1.5);c.expire=G.day+10;G.contracts.push(c);
     log(`${cap(FACTIONS[f].the)} publie${f==='build'?'nt':''} un contrat d'État bien payé à ${s.name}.`,'good');}}}
-function pilotStory(){const P=G.pilots,p=pick(P),r=rnd();
+function pilotStory(){const P=G.pilots.filter(p=>!p.me),p=pick(P),r=rnd();
   if(r<0.22&&P.length>1){const q=pick(P.filter(x=>x!==p));p.morale=Math.min(100,p.morale+15);q.morale=Math.min(100,q.morale+15);log(`On dit que ${p.name} et ${q.name} se sont rapprochés pendant l'escale. Le moral grimpe.`,'good');}
   else if(r<0.45)queueEvent({title:'Demande d\'augmentation',icon:'crew',txt:`${p.name} estime valoir plus que ${fmtCr(p.salary)} par jour et demande 25 % de plus.`,
     choices:[{t:'Accepter',f:()=>{p.salary=Math.round(p.salary*1.25/10)*10;p.morale=Math.min(100,p.morale+20);}},{t:'Refuser',f:()=>{p.morale-=25;}}],def:1});
@@ -700,8 +719,10 @@ const MAP={cv:null,ctx:null,W:0,H:0,dpr:1,cam:{x:390,y:232,z:1.6},sel:null,hl:nu
 const WB={x0:40,x1:740,y0:20,y1:450};   // bornes du monde
 function mapInit(cv){MAP.cv=cv;MAP.ctx=cv.getContext('2d');addEventListener('resize',mapResize);mapResize();mapInput();}
 function mapResize(){const r=MAP.cv.getBoundingClientRect();MAP.dpr=Math.min(2,devicePixelRatio||1);MAP.W=r.width;MAP.H=r.height;MAP.cv.width=r.width*MAP.dpr;MAP.cv.height=r.height*MAP.dpr;mapFit(true);}
-function mapFit(instant){const s=MAP.safe,w=MAP.W-s.l-s.r,h=MAP.H-s.t-s.b;const z=Math.min(w/(WB.x1-WB.x0),h/(WB.y1-WB.y0))*1.02;
-  const tx=(WB.x0+WB.x1)/2-(s.l-s.r)/2/z,ty=(WB.y0+WB.y1)/2-(s.t-s.b)/2/z;MAP.fitZ=z;
+function worldBox(){if(!G||!G.career)return WB;const L=SYS.filter(s=>seen(s.id));let x0=Math.min(...L.map(s=>s.x))-70,x1=Math.max(...L.map(s=>s.x))+70,y0=Math.min(...L.map(s=>s.y))-60,y1=Math.max(...L.map(s=>s.y))+60;
+  if(x1-x0<320){const c=(x0+x1)/2;x0=c-160;x1=c+160;}if(y1-y0<220){const c=(y0+y1)/2;y0=c-110;y1=c+110;}return {x0,x1,y0,y1};}
+function mapFit(instant){const s=MAP.safe,w=MAP.W-s.l-s.r,h=MAP.H-s.t-s.b;const B=worldBox();const z=Math.min(w/(B.x1-B.x0),h/(B.y1-B.y0))*1.02;
+  const tx=(B.x0+B.x1)/2-(s.l-s.r)/2/z,ty=(B.y0+B.y1)/2-(s.t-s.b)/2/z;MAP.fitZ=z;
   if(instant){MAP.cam={x:tx,y:ty,z};}else camTo(tx,ty,z);}
 const w2s=(x,y)=>[(x-MAP.cam.x)*MAP.cam.z+MAP.W/2,(y-MAP.cam.y)*MAP.cam.z+MAP.H/2];
 const s2w=(x,y)=>[(x-MAP.W/2)/MAP.cam.z+MAP.cam.x,(y-MAP.H/2)/MAP.cam.z+MAP.cam.y];
@@ -728,11 +749,11 @@ function mapInput(){const cv=MAP.cv,P=new Map();let drag=null,pinch=null,hist=[]
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
   cv.addEventListener('wheel',e=>{e.preventDefault();springStop('camz');zoomAt(e.clientX,e.clientY,MAP.cam.z*Math.exp(-e.deltaY*0.0015));clearTimeout(MAP._wt);MAP._wt=setTimeout(()=>settle(0,0),160);},{passive:false});
   function settle(vx,vy){const b=bounds();const tx=clamp(MAP.cam.x+project(vx),b.x0,b.x1),ty=clamp(MAP.cam.y+project(vy),b.y0,b.y1);camTo(tx,ty,null,vx,vy);}}
-function bounds(){const z=MAP.cam.z,hw=(MAP.W/2)/z,hh=(MAP.H/2)/z;const cx=(WB.x0+WB.x1)/2,cy=(WB.y0+WB.y1)/2;
-  const ex=Math.max(0,(WB.x1-WB.x0)/2-hw+80),ey=Math.max(0,(WB.y1-WB.y0)/2-hh+60);return {x0:cx-ex-60,x1:cx+ex+60,y0:cy-ey-40,y1:cy+ey+40};}
+function bounds(){const B=worldBox(),z=MAP.cam.z,hw=(MAP.W/2)/z,hh=(MAP.H/2)/z;const cx=(B.x0+B.x1)/2,cy=(B.y0+B.y1)/2;
+  const ex=Math.max(0,(B.x1-B.x0)/2-hw+80),ey=Math.max(0,(B.y1-B.y0)/2-hh+60);return {x0:cx-ex-60,x1:cx+ex+60,y0:cy-ey-40,y1:cy+ey+40};}
 function hitTest(sx,sy){let best=null,bd=1e9;
   for(const s of G.ships){const p=shipScreen(s);const d=Math.hypot(p[0]-sx,p[1]-sy);if(d<22&&d<bd){bd=d;best={k:'ship',id:s.id};}}
-  for(const s of SYS){const [x,y]=w2s(s.x,s.y);const d=Math.hypot(x-sx,y-sy);if(d<32&&d<bd+8){if(!best||d<bd){bd=d;best={k:'sys',id:s.id};}}}
+  for(const s of SYS){if(!seen(s.id))continue;const [x,y]=w2s(s.x,s.y);const d=Math.hypot(x-sx,y-sy);if(d<32&&d<bd+8){if(!best||d<bd){bd=d;best={k:'sys',id:s.id};}}}
   return best;}
 function tapAt(x,y){const h=hitTest(x,y);if(typeof onMapTap==='function')onMapTap(h,x,y);}
 function hoverAt(x,y){const h=hitTest(x,y);MAP.hover=h;MAP.cv.style.cursor=h?'pointer':'grab';}
@@ -751,24 +772,28 @@ function mapDraw(dt){if(!G)return;MAP.t+=dt;const c=MAP.ctx,W=MAP.W,H=MAP.H,z=MA
   // routes
   const own={};for(const s of SYS)own[s.id]=leaderOf(s.id);
   const used=new Set();for(const s of G.ships)if(s.path)for(let i=0;i<s.path.length-1;i++)used.add([s.path[i],s.path[i+1]].sort().join('-'));
-  for(const [a,b] of LINKS){const [x1,y1]=w2s(SYSM[a].x,SYSM[a].y),[x2,y2]=w2s(SYSM[b].x,SYSM[b].y);const k=[a,b].sort().join('-');
-    const oa=own[a],ob=own[b];const o=oa&&oa===ob?oa:null;const col=o==='p'?PAL.pink:o?(G.rivals.find(r=>r.id===o)||{}).col:null;
+  for(const [a,b] of LINKS){if(!seen(a)||!seen(b))continue;const [x1,y1]=w2s(SYSM[a].x,SYSM[a].y),[x2,y2]=w2s(SYSM[b].x,SYSM[b].y);const k=[a,b].sort().join('-');
+    const oa=own[a],ob=own[b];const o=oa&&oa===ob&&(oa==='p'||F('rivals'))?oa:null;const fogL=!visited(a)||!visited(b);if(fogL)c.globalAlpha=0.45;const col=o==='p'?PAL.pink:o?(G.rivals.find(r=>r.id===o)||{}).col:null;
     const block=G.sys[a].blockade>0||G.sys[b].blockade>0;
     c.lineCap='round';
     if(col){c.strokeStyle=col+'33';c.lineWidth=10;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.strokeStyle=col;c.lineWidth=used.has(k)?3.2:2.2;c.setLineDash([]);}
     else{c.strokeStyle=used.has(k)?PAL.pink+'cc':'rgba(73,128,153,.55)';c.lineWidth=used.has(k)?2.4:1.6;c.setLineDash([5,7]);}
     if(block){c.strokeStyle=PAL.coral;c.setLineDash([3,5]);}
-    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.setLineDash([]);}
+    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.setLineDash([]);c.globalAlpha=1;}
   // trajet en aperçu
   if(MAP.hl&&MAP.hl.length>1){c.strokeStyle='#fff';c.lineWidth=3;c.setLineDash([8,6]);c.lineDashOffset=-MAP.t*30;c.beginPath();MAP.hl.forEach((id,i)=>{const [x,y]=w2s(SYSM[id].x,SYSM[id].y);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();c.setLineDash([]);c.lineDashOffset=0;}
   // vaisseaux rivaux
-  for(const r of G.rivals)for(const v of r.vis){const A=SYSM[v.a],B=SYSM[v.b];const [x,y]=w2s(lerp(A.x,B.x,v.t),lerp(A.y,B.y,v.t));chevron(c,x,y,Math.atan2(B.y-A.y,B.x-A.x),5.5,r.col,'#000',0.85);}
+  if(F('rivals'))for(const r of G.rivals)for(const v of r.vis){if(!seen(v.a)||!seen(v.b))continue;const A=SYSM[v.a],B=SYSM[v.b];const [x,y]=w2s(lerp(A.x,B.x,v.t),lerp(A.y,B.y,v.t));chevron(c,x,y,Math.atan2(B.y-A.y,B.x-A.x),5.5,r.col,'#000',0.85);}
   // systèmes
   const R=clamp(11*z/MAP.fitZ*MAP.fitZ,9,22);
-  for(const s of SYS){const [x,y]=w2s(s.x,s.y),S0=G.sys[s.id];const sel=MAP.sel&&MAP.sel.k==='sys'&&MAP.sel.id===s.id;
+  for(const s of SYS){if(!seen(s.id))continue;const [x,y]=w2s(s.x,s.y),S0=G.sys[s.id];const sel=MAP.sel&&MAP.sel.k==='sys'&&MAP.sel.id===s.id;
+    if(MAP.spot===s.id){c.strokeStyle=PAL.pink;c.lineWidth=3;const pr=R+22+Math.sin(MAP.t*5)*5;c.globalAlpha=0.9;c.beginPath();c.arc(x,y,pr,0,Math.PI*2);c.stroke();c.globalAlpha=1;}
+    if(!visited(s.id)){c.globalAlpha=0.5;c.strokeStyle='#c4b2d4';c.setLineDash([3,4]);c.lineWidth=2;c.fillStyle='#000';c.beginPath();c.arc(x,y,R,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);
+      c.fillStyle='#c4b2d4';c.font='700 13px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('?',x,y+1);c.textBaseline='top';c.font='600 11.5px system-ui,sans-serif';c.fillText(s.name,x,y+R+8);
+      c.font='500 10px system-ui,sans-serif';c.fillText('Inexploré',x,y+R+22);c.globalAlpha=1;if(sel){c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(x,y,R+12,0,Math.PI*2);c.stroke();}continue;}
     // anneau de parts de marché
-    const d=S0.del;let tot=(d.p||0)+(d.ind||0);for(const r of G.rivals)tot+=d[r.id]||0;let a0=-Math.PI/2;
-    c.lineWidth=4;if(tot>0.05){const parts=[['p',PAL.pink]].concat(G.rivals.map(r=>[r.id,r.col]),[['ind','rgba(196,178,212,.28)']]);for(const [k,col] of parts){const v=(d[k]||0)/tot;if(v<0.01)continue;c.strokeStyle=col;c.beginPath();c.arc(x,y,R+9,a0+0.04,a0+v*Math.PI*2-0.04);c.stroke();a0+=v*Math.PI*2;}}
+    const d=S0.del;let tot=(d.p||0)+(d.ind||0);if(F('rivals'))for(const r of G.rivals)tot+=d[r.id]||0;let a0=-Math.PI/2;
+    c.lineWidth=4;if(tot>0.05){const parts=[['p',PAL.pink]].concat(F('rivals')?G.rivals.map(r=>[r.id,r.col]):[],[['ind','rgba(196,178,212,.28)']]);for(const [k,col] of parts){const v=(d[k]||0)/tot;if(v<0.01)continue;c.strokeStyle=col;c.beginPath();c.arc(x,y,R+9,a0+0.04,a0+v*Math.PI*2-0.04);c.stroke();a0+=v*Math.PI*2;}}
     else{c.strokeStyle='rgba(73,128,153,.45)';c.setLineDash([3,4]);c.beginPath();c.arc(x,y,R+9,0,Math.PI*2);c.stroke();c.setLineDash([]);}
     // halo + corps
     const g=c.createRadialGradient(x,y,0,x,y,R*3);g.addColorStop(0,s.tint+'55');g.addColorStop(1,s.tint+'00');c.fillStyle=g;c.fillRect(x-R*3,y-R*3,R*6,R*6);
@@ -782,8 +807,8 @@ function mapDraw(dt){if(!G)return;MAP.t+=dt;const c=MAP.ctx,W=MAP.W,H=MAP.H,z=MA
     // étiquettes
     c.textAlign='center';c.textBaseline='top';c.font='600 12.5px system-ui,-apple-system,Segoe UI,sans-serif';c.fillStyle='#fff';c.shadowColor='#000';c.shadowBlur=6;
     c.fillText(s.name,x,y+R+15);c.shadowBlur=0;
-    const ld=leaderOf(s.id);c.font='600 10px system-ui,-apple-system,sans-serif';c.fillStyle=ld==='p'?PAL.pink:ld?(G.rivals.find(r=>r.id===ld)||{}).col:'#9a8fb0';
-    c.fillText(ld==='p'?'Toi · '+fmtPct(shareOf(s.id)):ld?(G.rivals.find(r=>r.id===ld)||{}).name:'Indépendants',x,y+R+30);
+    const ld0=leaderOf(s.id),ld=ld0==='p'||F('rivals')?ld0:null;c.font='600 10px system-ui,-apple-system,sans-serif';c.fillStyle=ld==='p'?PAL.pink:ld?(G.rivals.find(r=>r.id===ld)||{}).col:'#9a8fb0';
+    c.fillText(ld==='p'?'Toi · '+fmtPct(shareOf(s.id)):ld?(G.rivals.find(r=>r.id===ld)||{}).name:(F('rivals')?'Indépendants':(shareOf(s.id)>0.02?'Toi · '+fmtPct(shareOf(s.id)):'')),x,y+R+30);
     let tx=x-tags.reduce((a,t)=>a+t[0].length*6+12,0)/2;for(const [t,col] of tags){const w=t.length*6+8;c.fillStyle=col;c.fillRect(tx,y-R-24,w,13);c.fillStyle='#000';c.font='700 9px system-ui,sans-serif';c.textAlign='left';c.fillText(t,tx+4,y-R-22);tx+=w+4;}
     c.textAlign='center';
     if(S0.blockade>0){c.fillStyle=PAL.coral;c.font='700 10px system-ui,sans-serif';c.fillText('BLOCUS',x,y-R-38);}}
@@ -806,9 +831,9 @@ function shell(){document.body.insertAdjacentHTML('beforeend',`
   <button class="logo" data-a="menu" aria-label="Menu principal"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="none" stroke="#EE227D" stroke-width="2.4"/><path d="M10 19l6-9 6 9h-4l-2-3-2 3z" fill="#EE227D"/></svg></button>
   <button class="co" data-a="tab" data-t="finance" aria-label="Comptes"><span class="lbl" id="coName"></span><span class="sub" id="coRank"></span></button>
   <div class="stat"><span class="lbl">Trésorerie</span><span class="val" id="tCash"></span></div>
-  <div class="stat"><span class="lbl">Par jour</span><span class="val sm" id="tDay"></span></div>
-  <div class="stat hide-s"><span class="lbl">Valeur</span><span class="val sm" id="tVal"></span></div>
-  <div class="stat hide-s"><span class="lbl">Action</span><span class="val sm" id="tShare"></span></div>
+  <div class="stat" id="sDay"><span class="lbl">Par jour</span><span class="val sm" id="tDay"></span></div>
+  <div class="stat hide-s" id="sVal"><span class="lbl">Valeur</span><span class="val sm" id="tVal"></span></div>
+  <div class="stat hide-s" id="sShare"><span class="lbl">Action</span><span class="val sm" id="tShare"></span></div>
   <span class="flex"></span>
   <div class="stat right"><span class="lbl" id="tDate1"></span><span class="val sm" id="tDate2"></span></div>
   <div class="seg" id="speed" role="group" aria-label="Vitesse du temps">
@@ -835,8 +860,11 @@ function topUpdate(){if(!G)return;$('#coName').textContent=G.coName;const v=coVa
   const D=fmtDate(G.day);$('#tDate1').textContent=`An ${D.y} · sem. ${D.w}`;$('#tDate2').textContent=`Jour ${D.d} · ${String(Math.floor((G.day%1)*24)).padStart(2,'0')}h`;
   $$('#speed button').forEach(b=>b.classList.toggle('on',+b.dataset.v===G.speed));
   const sc=SCENARIOS.find(s=>s.id===G.scen);const goal=$('#goal');
-  if(sc&&!G.demo){goal.style.display='';$('#goalTxt').innerHTML=`<b>${esc(sc.sub)} · ${esc(sc.goal)}</b><span>${esc(sc.progTxt(G))} · ${Math.max(0,Math.ceil(sc.limit-G.day))} j restants</span>`;$('#goalBar').style.transform=`scaleX(${sc.prog(G)})`;}
-  else if(!G.demo){goal.style.display='';$('#goalTxt').innerHTML=`<b>Bac à sable</b><span>${rankOf(v)[0]} · ${fmtCr(v)} de valeur</span>`;$('#goalBar').style.transform=`scaleX(${Math.min(1,rankOf(v)[1]/4)})`;}
+  $('#sVal').style.display=F('buy')?'':'none';$('#sShare').style.display=F('bourse')?'':'none';
+  for(const [k,f] of [['crew','crew'],['empire','infra'],['finance','bank']]){const b=$('#r_'+k);if(b)b.style.display=F(f)?'':'none';}
+  if(G.career&&!G.demo){const m=MILESTONES[Math.min(G.ms||0,MILESTONES.length-1)];goal.style.display='';$('#goalTxt').innerHTML=`<b>${G.ms>=MILESTONES.length?'Empire bâti':'Objectif · '+esc(m.t)}</b><span>${esc(rankOf(v)[0])} · ${esc(m.txt(G))}</span>`;$('#goalBar').style.transform=`scaleX(${clamp(m.prog(G),0,1)})`;}
+  else if(sc&&!G.demo){goal.style.display='';$('#goalTxt').innerHTML=`<b>${esc(sc.sub)} · ${esc(sc.goal)}</b><span>${esc(sc.progTxt(G))} · ${Math.max(0,Math.ceil(sc.limit-G.day))} j restants</span>`;$('#goalBar').style.transform=`scaleX(${sc.prog(G)})`;}
+  else if(!G.demo){goal.style.display='';$('#goalTxt').innerHTML=`<b>Bac à sable</b><span>${rankOf(v)[0]} · ${fmtCr(v)} de valeur</span>`;$('#goalBar').style.transform=`scaleX(${Math.min(1,rankOf(v)[1]/5)})`;}
   // badges
   const nc=G.contracts.length,idle=G.ships.filter(s=>s.state==='idle'&&s.pilot&&!s.auto).length,noP=G.ships.filter(s=>!s.pilot).length,broke=G.ships.filter(s=>s.state==='broken').length,low=G.pilots.filter(p=>p.morale<35).length;
   badge('contracts',idle?idle:'');badge('fleet',noP+broke?noP+broke:'',true);badge('crew',low?low:'',true);badge('finance',G.cash<0?'!':'',true);}
@@ -880,7 +908,7 @@ const VIEWS={
  contracts(){const f=UI.cf;const L=G.contracts.filter(c=>f==='all'||c.type===f||(f==='fret'&&c.type==='faction'));const fit={};for(const c of L){fit[c.id]=G.ships.some(s=>s.pilot&&(c.type==='pax'?shipPax(s)>0:shipCargo(s)>=c.qty));}
   L.sort((a,b)=>(fit[b.id]-fit[a.id])||(b.reward/(b.days+1)-a.reward/(a.days+1)));
   const free=G.ships.filter(s=>s.state==='idle'&&s.pilot).length;
-  return {h:`${seg('cf',f,[['all','Tous'],['fret','Fret'],['pax','Passagers'],['contra','Contrebande']])}
+  return {h:`${F('pax')?seg('cf',f,[['all','Tous'],['fret','Fret'],['pax','Passagers']].concat(F('contra')?[['contra','Contrebande']]:[])):''}
    <p class="hint">${L.length} contrats ouverts · ${free} vaisseau${free>1?'x':''} libre${free>1?'s':''}${G.ships.some(s=>s.auto)?' · les pilotes en auto se servent aussi':''}</p>
    ${L.map(c=>{const [k,col]=cKind(c);return `<article class="card ctr" data-a="cprev" data-id="${c.id}"><div class="row"><span class="kind" style="color:${col}">${k}</span><span class="flex"></span><b class="pay">${c.type==='pax'?fmtCr(c.perTrip)+'<small>/trajet</small>':fmtCr(c.reward)}</b></div>
      <h3>${esc(cTitle(c))}</h3><p class="route">${esc(SYSM[c.from].name)} → ${esc(SYSM[c.to].name)} · ${c.j} saut${c.j>1?'s':''} · ~${fmtDays(c.days)}</p>
@@ -896,7 +924,7 @@ const VIEWS={
      <span class="dot" style="background:${stCol(r.s)}"></span><span class="grow"><b>${esc(r.s.name)}</b><small>${esc(MODELS[r.s.model].role)} · ${r.why?esc(r.why):`arrivée ~${fmtDays(r.e.eta)} · à ${esc(SYSM[r.s.loc].name)}`}</small></span>
      ${r.why?'':`<span class="num ${r.e.net>=0?'pos':'neg'}">${fmtCr(r.e.net,true)}<small>net estimé</small></span>`}</button>`).join('')}`};},
  fleet(){const cap=fleetCap();const L=G.ships;
-  return {h:`<div class="row gap"><div class="kpi"><b>${L.length}/${cap}</b><span>vaisseaux</span></div><div class="kpi"><b>${L.filter(s=>s.state==='move'||s.state==='load').length}</b><span>en mission</span></div><div class="kpi"><b>${L.filter(s=>s.state==='idle').length}</b><span>à quai</span></div><span class="flex"></span><button class="btn" data-a="sub" data-v="yard">Acheter</button></div>
+  return {h:`<div class="row gap"><div class="kpi"><b>${L.length}/${cap}</b><span>vaisseaux</span></div><div class="kpi"><b>${L.filter(s=>s.state==='move'||s.state==='load').length}</b><span>en mission</span></div><div class="kpi"><b>${L.filter(s=>s.state==='idle').length}</b><span>à quai</span></div><span class="flex"></span>${F('buy')?'<button class="btn" data-a="sub" data-v="yard">Acheter</button>':''}</div>${F('buy')?'':'<p class="hint">Le chantier ouvre au rang Artisan, à 150 000 cr de valeur.</p>'}
    ${L.map(s=>`<button class="lrow" data-a="sub" data-v="ship" data-id="${s.id}"><span class="chev" style="color:${stCol(s)}">${ic('fleet',18)}</span><span class="grow"><b>${esc(s.name)}</b><small>${esc(shipStateTxt(s))}</small>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal,'État')}</span><span class="num">${s.pilot?esc(pilotById(s.pilot).name.split(' ')[0]):'<span class="neg">Sans pilote</span>'}<small>${s.auto?'auto':'manuel'}</small></span></button>`).join('')}`};},
  ship(id){const s=shipById(id);if(!s)return {h:'<p class="empty">Vaisseau introuvable.</p>'};const M=MODELS[s.model],p=pilotById(s.pilot);MAP.sel={k:'ship',id};
   const freeP=G.pilots.filter(x=>!x.ship);const mcost=Math.round(M.price*0.025*(G.sys[s.loc].infra.workshop?0.6:1)*(0.4+s.wear/100));
@@ -905,38 +933,38 @@ const VIEWS={
    <h4>État de la coque · ${Math.round(100-s.wear)} %</h4>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal)}
    <h4>Pilote</h4>${p?`<button class="lrow" data-a="sub" data-v="pilot" data-id="${p.id}">${avatar(p)}<span class="grow"><b>${esc(p.name)}</b><small>Niveau ${p.skill} · moral ${Math.round(p.morale)}</small></span></button>`:freeP.length?freeP.map(q=>`<button class="lrow" data-a="setpilot" data-s="${s.id}" data-p="${q.id}">${avatar(q)}<span class="grow"><b>${esc(q.name)}</b><small>Niveau ${q.skill} · ${q.traits.map(t=>TRAITS[t][0]).join(', ')}</small></span><span class="num">Affecter</span></button>`).join(''):'<p class="hint">Aucun pilote libre. Recrute dans l\'onglet Équipage.</p><button class="btn sec" data-a="tab" data-t="crew">Recruter</button>'}
    <h4>Ordres</h4>
-   <label class="tog"><span><b>Pilote automatique</b><small>Prend seul le meilleur contrat proche, part en révision à 70 % d'usure</small></span><input type="checkbox" data-a="toggle" data-k="auto" data-id="${s.id}" ${s.auto?'checked':''}><i></i></label>
-   <label class="tog"><span><b>Contrebande autorisée</b><small>En pilote automatique, accepte aussi les cargaisons sans manifeste</small></span><input type="checkbox" data-a="toggle" data-k="allowContra" data-id="${s.id}" ${s.allowContra?'checked':''}><i></i></label>
-   ${M.mine?`<button class="btn sec wide" data-a="mine" data-id="${s.id}" ${s.state!=='idle'?'disabled':''}>${ic('pick',18)} Miner à ${esc(SYSM[s.loc].name)}${G.sys[s.loc].infra.depot&&SYSM[s.loc].res.length?'':' (dépôt et ressource requis)'}</button>`:''}
+   ${p&&p.me?'<p class="hint">Tu pilotes ce vaisseau toi-même : choisis ses contrats dans Contrats. Le pilote automatique arrive avec ton premier pilote recruté.</p>':''}${F('auto')&&!(p&&p.me)?`<label class="tog"><span><b>Pilote automatique</b><small>Prend seul le meilleur contrat proche, part en révision à 70 % d'usure</small></span><input type="checkbox" data-a="toggle" data-k="auto" data-id="${s.id}" ${s.auto?'checked':''}><i></i></label>`:''}
+   ${F('contra')&&F('auto')&&!(p&&p.me)?`<label class="tog"><span><b>Contrebande autorisée</b><small>En pilote automatique, accepte aussi les cargaisons sans manifeste</small></span><input type="checkbox" data-a="toggle" data-k="allowContra" data-id="${s.id}" ${s.allowContra?'checked':''}><i></i></label>`:''}
+   ${M.mine&&F('mine')?`<button class="btn sec wide" data-a="mine" data-id="${s.id}" ${s.state!=='idle'?'disabled':''}>${ic('pick',18)} Miner à ${esc(SYSM[s.loc].name)}${G.sys[s.loc].infra.depot&&SYSM[s.loc].res.length?'':' (dépôt et ressource requis)'}</button>`:''}
    ${s.state==='mine'?`<button class="btn sec wide" data-a="stopmine" data-id="${s.id}">Arrêter l'extraction</button>`:''}
    <div class="row gap"><button class="btn sec" data-a="maint" data-id="${s.id}" ${s.state==='move'||s.state==='load'||s.state==='maint'?'disabled':''}>${ic('wrench',18)} Révision · ${fmtCr(mcost)}</button>
-   <button class="btn ghost" data-a="sellask" data-id="${s.id}" ${s.state==='move'||s.state==='load'?'disabled':''}>Vendre · ${fmtCr(shipValue(s))}</button></div>
+   <button class="btn ghost" data-a="sellask" data-id="${s.id}" ${s.state==='move'||s.state==='load'||G.ships.length<2?'disabled':''}>Vendre · ${fmtCr(shipValue(s))}</button></div>
    <p class="hint">A rapporté ${fmtCr(s.earned)} depuis son achat.</p>`};},
  yard(){const cap=fleetCap(),full=G.ships.length>=cap;
   return {t:'Chantier',h:`<p class="hint">Livraison à ${esc(SYSM[G.hq].name)} (siège). ${full?'<span class="neg">Flotte pleine : construis un hangar dans Empire.</span>':`${cap-G.ships.length} place${cap-G.ships.length>1?'s':''} libre${cap-G.ships.length>1?'s':''}.`}</p>
    ${Object.entries(MODELS).map(([k,M])=>{const lock=M.tech&&!has(M.tech);return `<article class="card"><div class="row"><b class="mname" style="color:${M.col}">${M.name}</b><span class="muted">${esc(M.role)}</span><span class="flex"></span><b class="pay">${fmtCr(M.price)}</b></div>
      <p class="meta">${M.cargo} t · ${M.pax} cabines · vitesse ${M.speed.toFixed(2).replace('.',',')}${M.mine?` · extraction ${M.mine*5} t/j`:''}${M.stealth>0.3?' · discret':''} · ${fmtCr(M.upkeep)}/j</p>
      <div class="row"><span class="muted">${esc(M.maker)}</span><span class="flex"></span>${lock?`<span class="lock">Recherche : ${esc(TECH.find(t=>t.id===M.tech).name)}</span>`:`<button class="btn sec" data-a="buy" data-m="${k}" ${full||G.cash<M.price?'disabled':''}>Acheter</button>`}</div></article>`;}).join('')}`};},
- crew(){return {h:`<div class="row gap"><div class="kpi"><b>${G.pilots.length}</b><span>pilotes</span></div><div class="kpi"><b>${Math.round(G.pilots.reduce((a,p)=>a+p.morale,0)/Math.max(1,G.pilots.length))}</b><span>moral moyen</span></div><div class="kpi"><b>${fmtCr(G.pilots.reduce((a,p)=>a+p.salary,0))}</b><span>salaires/j</span></div></div>
+ crew(){const HP=G.pilots.filter(p=>!p.me);return {h:`<div class="row gap"><div class="kpi"><b>${G.pilots.length}</b><span>pilotes</span></div><div class="kpi"><b>${HP.length?Math.round(HP.reduce((a,p)=>a+p.morale,0)/HP.length):'—'}</b><span>moral moyen</span></div><div class="kpi"><b>${fmtCr(G.pilots.reduce((a,p)=>a+p.salary,0))}</b><span>salaires/j</span></div></div>
    ${G.pilots.map(p=>`<button class="lrow" data-a="sub" data-v="pilot" data-id="${p.id}">${avatar(p)}<span class="grow"><b>${esc(p.name)} ${stars(p.skill)}</b><small>${p.traits.map(t=>TRAITS[t][0]).join(' · ')} · ${p.ship?esc(shipById(p.ship).name):'<span class="neg">sans vaisseau</span>'}</small>${bar(p.morale/100,p.morale<35?PAL.coral:p.morale<60?'#c9a7ff':PAL.teal,'Moral')}</span><span class="num">${fmtCr(p.salary)}<small>/jour</small></span></button>`).join('')}
    <h4>Recruter</h4><p class="hint">Prime d'embauche : 5 jours de salaire. Le vivier change chaque semaine.</p>
    ${G.pool.map(p=>`<article class="card row">${avatar(p)}<span class="grow"><b>${esc(p.name)} ${stars(p.skill)}</b><small>${p.traits.map(t=>`<abbr title="${esc(TRAITS[t][1])}">${TRAITS[t][0]}</abbr>`).join(' · ')}</small><small class="muted">${p.traits.map(t=>TRAITS[t][1]).join(' · ')}</small></span><button class="btn sec" data-a="hire" data-id="${p.id}">${fmtCr(p.salary)}/j</button></article>`).join('')}`};},
- pilot(id){const p=pilotById(id);if(!p)return {h:'<p class="empty">Ce pilote est parti.</p>'};const s=shipById(p.ship),freeS=G.ships.filter(x=>!x.pilot);
+ pilot(id){const p=pilotById(id);if(!p)return {h:'<p class="empty">Ce pilote est parti.</p>'};if(p.me){const s=shipById(p.ship);const freeS=G.ships.filter(x=>x!==s&&(!x.pilot||true)&&x.state==='idle');return {t:'Toi',h:`<p class="sub">Fondateur de ${esc(G.coName)}. Pas de salaire, pas de moral à surveiller.</p><h4>Ton vaisseau</h4><p>${s?esc(s.name)+' · '+esc(shipStateTxt(s)):'À terre'}</p>${freeS.length?'<h4>Changer de vaisseau</h4>'+freeS.map(x=>`<button class="lrow" data-a="setpilot" data-s="${x.id}" data-p="${p.id}"><span class="grow"><b>${esc(x.name)}</b><small>${esc(SYSM[x.loc].name)}${x.pilot?' · son pilote devient libre':''}</small></span><span class="num">Y aller</span></button>`).join(''):''}`};}const s=shipById(p.ship),freeS=G.ships.filter(x=>!x.pilot);
   return {t:p.name,h:`<div class="row gap">${avatar(p,56)}<div><p class="sub">Niveau ${p.skill} ${stars(p.skill)} · XP ${Math.round(p.xp)}/${100*p.skill}</p><p class="sub">${fmtCr(p.salary)} par jour · attend ${fmtCr(expectSal(p))}</p></div></div>
    <h4>Moral · ${Math.round(p.morale)}</h4>${bar(p.morale/100,p.morale<35?PAL.coral:PAL.teal)}
    <h4>Traits</h4>${p.traits.map(t=>`<p class="trait"><b>${TRAITS[t][0]}</b> · ${TRAITS[t][1]}</p>`).join('')}
    <h4>Vaisseau</h4>${s?`<p>${esc(s.name)} · ${esc(shipStateTxt(s))}</p>`:freeS.length?freeS.map(x=>`<button class="lrow" data-a="setpilot" data-s="${x.id}" data-p="${p.id}"><span class="grow"><b>${esc(x.name)}</b><small>${esc(SYSM[x.loc].name)}</small></span><span class="num">Affecter</span></button>`).join(''):'<p class="hint">Aucun vaisseau sans pilote.</p>'}
    <div class="row gap"><button class="btn sec" data-a="raise" data-id="${p.id}">Augmenter de 10 %</button><button class="btn sec" data-a="bonus" data-id="${p.id}">Prime · ${fmtCr(p.salary*4)}</button></div>
    <button class="btn ghost wide" data-a="fireask" data-id="${p.id}">Licencier</button>`};},
- empire(){return {h:`${seg('ef',UI.ef,[['infra','Infrastructures'],['lab','Recherche']])}${UI.ef==='lab'?labView():infraView()}`};},
- finance(){return {h:`${seg('ff',UI.ff,[['accounts','Comptes'],['bank','Banque'],['bourse','Bourse'],['rivals','Rivaux'],['fac','Factions']])}${({accounts:accView,bank:bankView,bourse:bourseView,rivals:rivalsView,fac:facView})[UI.ff]()}`};},
+ empire(){const lab=F('lab');return {h:`${lab?seg('ef',UI.ef,[['infra','Infrastructures'],['lab','Recherche']]):''}${UI.ef==='lab'&&lab?labView():infraView()}`};},
+ finance(){const opts=[['accounts','Comptes'],['bank','Banque']].concat(F('bourse')?[['bourse','Bourse']]:[],F('rivals')?[['rivals','Rivaux']]:[],F('lab')?[['fac','Factions']]:[]);if(!opts.some(o=>o[0]===UI.ff))UI.ff='accounts';return {h:`${seg('ff',UI.ff,opts)}${({accounts:accView,bank:bankView,bourse:bourseView,rivals:rivalsView,fac:facView})[UI.ff]()}`};},
  journal(){return {t:'Journal',h:G.journal.slice().reverse().map(j=>`<p class="jl ${j.kind}"><span>${fmtDate(j.day).txt}</span>${esc(j.txt)}</p>`).join('')};}};
 const avatar=(p,sz=40)=>`<span class="av" style="--c:${p.hue};width:${sz}px;height:${sz}px">${esc(p.name.split(' ').map(x=>x[0]).join(''))}</span>`;
 const stars=n=>`<span class="stars" aria-label="niveau ${n}">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`;
 function infraView(){const sid=UI.esys||G.hq;const S0=G.sys[sid],s=SYSM[sid];
-  return `<div class="chips">${SYS.map(x=>`<button class="chipb ${x.id===sid?'on':''}" data-a="esys" data-v="${x.id}">${esc(x.name)}${Object.values(G.sys[x.id].infra).some(v=>v)?' ●':''}</button>`).join('')}</div>
-   <p class="sub">${esc(s.name)} · ${esc(FACTIONS[s.fac].name)} · ${s.res.length?'ressources : '+s.res.map(r=>GOODS[r].name.toLowerCase()).join(', '):'pas de ressource minable'}</p>
-   ${Object.entries(INFRA).map(([k,I])=>{const n=S0.infra[k];let lock='';if(I.needs&&!S0.infra[I.needs])lock='Nécessite un '+INFRA[I.needs].name.toLowerCase();if(I.needRes&&!s.res.length)lock='Aucune ressource ici';if(I.once&&n)lock='Construit';if(k==='mine'&&n>=3)lock='Maximum atteint';
+  return `<div class="chips">${SYS.filter(x=>visited(x.id)).map(x=>`<button class="chipb ${x.id===sid?'on':''}" data-a="esys" data-v="${x.id}">${esc(x.name)}${Object.values(G.sys[x.id].infra).some(v=>v)?' ●':''}</button>`).join('')}</div>
+   ${visited(sid)?'':'<p class="hint neg">Système inexploré : livre-y une cargaison pour pouvoir y construire.</p>'}<p class="sub">${esc(s.name)} · ${esc(FACTIONS[s.fac].name)} · ${s.res.length?'ressources : '+s.res.map(r=>GOODS[r].name.toLowerCase()).join(', '):'pas de ressource minable'}</p>
+   ${Object.entries(INFRA).filter(([k])=>k==='mine'||k==='factory'?F('mine'):k==='station'?F('station'):true).map(([k,I])=>{const n=S0.infra[k];let lock='';if(I.needs&&!S0.infra[I.needs])lock='Nécessite un '+INFRA[I.needs].name.toLowerCase();if(I.needRes&&!s.res.length)lock='Aucune ressource ici';if(I.once&&n)lock='Construit';if(k==='mine'&&n>=3)lock='Maximum atteint';
      return `<article class="card"><div class="row"><b>${I.name}${n&&!I.once?` ×${n}`:''}</b><span class="flex"></span><b class="pay">${fmtCr(I.cost)}</b></div><p class="meta">${esc(I.desc)} · entretien ${fmtCr(I.upkeep)}/j</p>
      <div class="row"><span class="flex"></span>${lock?`<span class="lock">${esc(lock)}</span>`:`<button class="btn sec" data-a="build" data-k="${k}" data-s="${sid}" ${G.cash<I.cost?'disabled':''}>Construire</button>`}</div></article>`;}).join('')}
    ${S0.infra.factory?`<h4>Production de l'usine</h4><div class="chips">${Object.entries(RECIPES).map(([o,R])=>`<button class="chipb ${S0.recipe===o?'on':''}" data-a="recipe" data-s="${sid}" data-v="${o}">${esc(R.name)}</button>`).join('')}</div><p class="hint">${S0.recipe?`${RECIPES[S0.recipe].ratio} ${GOODS[RECIPES[S0.recipe].in].name.toLowerCase()} → 1 ${GOODS[S0.recipe].name.toLowerCase()}. Alimente le dépôt avec une mine ou un minier.`:'Choisis une production.'}</p>`:''}
@@ -987,15 +1015,15 @@ function popOpen(h,x,y){const p=$('#pop');p.innerHTML=h;p.classList.add('show');
   p.style.left=px+'px';p.style.top=py+'px';p.style.transformOrigin=`${x-px}px ${y-py}px`;
   spring('pop',0.85,1,v=>{p.style.transform=`scale(${v})`;p.style.opacity=clamp((v-0.85)/0.15,0,1);},{response:0.28});}
 function popClose(){const p=$('#pop');if(!p.classList.contains('show'))return;MAP.sel=null;spring('pop',1,0.88,v=>{p.style.transform=`scale(${v})`;p.style.opacity=clamp((v-0.88)/0.12,0,1);},{response:0.18,onDone:()=>p.classList.remove('show')});}
-function sysPop(id,x,y){const s=SYSM[id],S0=G.sys[id];MAP.sel={k:'sys',id};const ld=leaderOf(id);const goods=Object.keys(GOODS).filter(g=>!GOODS[g].ill).sort((a,b)=>priceOf(id,b)/GOODS[b].base-priceOf(id,a)/GOODS[a].base);
+function sysPop(id,x,y){const s=SYSM[id],S0=G.sys[id];MAP.sel={k:'sys',id};if(!visited(id)){popOpen(`<div class="ph2"><b>${esc(s.name)}</b><span>Inexploré</span></div><p class="meta">Livre une cargaison ici pour découvrir ce système et ses voisins. Des contrats y mènent déjà.</p>`,x,y);return;}const ld=leaderOf(id);const goods=Object.keys(GOODS).filter(g=>!GOODS[g].ill).sort((a,b)=>priceOf(id,b)/GOODS[b].base-priceOf(id,a)/GOODS[a].base);
   const nc=G.contracts.filter(c=>c.from===id).length,inf=Object.entries(S0.infra).filter(([k,v])=>v).map(([k,v])=>INFRA[k].name+(v>1?' ×'+v:''));
   popOpen(`<div class="ph2"><b>${esc(s.name)}</b><span style="color:${FACTIONS[s.fac].col}">${esc(FACTIONS[s.fac].name)}</span></div>
    <p class="meta">${s.st.map(x=>x[1]).join(' · ')}</p>
-   <p class="meta">Leader : <b style="color:${ld==='p'?PAL.pink:ld?(G.rivals.find(r=>r.id===ld)||{}).col:'#b9a6c9'}">${ld==='p'?'toi':ld?esc((G.rivals.find(r=>r.id===ld)||{}).name):'personne'}</b> · tes parts ${fmtPct(shareOf(id))}</p>
+   ${F('rivals')?`<p class="meta">Leader : <b style="color:${ld==='p'?PAL.pink:ld?(G.rivals.find(r=>r.id===ld)||{}).col:'#b9a6c9'}">${ld==='p'?'toi':ld?esc((G.rivals.find(r=>r.id===ld)||{}).name):'personne'}</b> · tes parts ${fmtPct(shareOf(id))}</p>`:''}
    ${S0.blockade?`<p class="neg">Blocus pirate · ${S0.blockade} j</p>`:''}${S0.shortage?`<p class="pos">Pénurie ${deG(S0.shortage.g)} · ${S0.shortage.days} j</p>`:''}
    <p class="meta">Recherché ici : ${goods.slice(0,3).map(g=>`${GOODS[g].name} <b>${fmtCr(priceOf(id,g))}</b>`).join(' · ')}</p>
    ${s.res.length?`<p class="meta">Ressources : ${s.res.map(r=>GOODS[r].name).join(', ')}</p>`:''}${inf.length?`<p class="meta">À toi : ${inf.join(', ')}</p>`:''}
-   <div class="row gap"><button class="btn" data-a="sysc" data-id="${id}">${nc} contrat${nc>1?'s':''} au départ</button><button class="btn sec" data-a="sysb" data-id="${id}">Construire</button></div>`,x,y);}
+   <div class="row gap"><button class="btn" data-a="sysc" data-id="${id}">${nc} contrat${nc>1?'s':''} au départ</button>${F('infra')?`<button class="btn sec" data-a="sysb" data-id="${id}">Construire</button>`:''}</div>`,x,y);}
 function shipPop(id,x,y){const s=shipById(id);MAP.sel={k:'ship',id};const p=pilotById(s.pilot);
   popOpen(`<div class="ph2"><b>${esc(s.name)}</b><span>${esc(MODELS[s.model].role)}</span></div><p class="state" style="color:${stCol(s)}">${esc(shipStateTxt(s))}</p>
    ${s.job?`<p class="meta">« ${esc(cTitle(s.job.c))} »</p>`:''}<p class="meta">${p?esc(p.name)+' · moral '+Math.round(p.morale):'<span class="neg">Sans pilote</span>'}</p>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal,'État')}
@@ -1071,19 +1099,19 @@ function onMapTap(h,x,y){if(!h){popClose();MAP.sel=null;return;}blip('tap');if(h
 function onDeliver(s,pay){if(MAP.sel&&MAP.sel.k==='ship'&&MAP.sel.id===s.id){}blip('cash');}
 function onGameOver(win,title,txt){saveGame();setTimeout(()=>{SPEED_BEFORE=0;G.speed=0;const m=$('#modal'),c=$('#mcard');
   c.innerHTML=`<div class="mic ${win?'good':''}">${ic(win?'star':'flag',30)}</div><h2 class="reveal-in">${esc(title)}</h2><p>${esc(txt)}</p><p class="meta">Valeur finale : ${fmtCr(coValue())} · ${G.stats.deliv} livraisons</p>
-   <div class="mch">${G.scen!=='sandbox'&&win?`<button class="btn wide" data-a="m" data-v="camp">Chapitre suivant</button>`:''}<button class="btn ${win&&G.scen!=='sandbox'?'sec':''} wide" data-a="m" data-v="keep">Continuer en bac à sable</button><button class="btn ghost wide" data-a="m" data-v="main">Menu principal</button></div>`;
+   <div class="mch">${SCENARIOS.some(s=>s.id===G.scen)&&win?`<button class="btn wide" data-a="m" data-v="camp">Chapitre suivant</button>`:''}<button class="btn ${win&&G.scen!=='sandbox'?'sec':''} wide" data-a="m" data-v="keep">Continuer en bac à sable</button><button class="btn ghost wide" data-a="m" data-v="main">Menu principal</button></div>`;
   m._e=null;m.classList.remove('hidden');blip(win?'cash':'bad');spring('modal',0.9,1,v=>{c.style.transform=`scale(${v})`;c.style.opacity=clamp((v-0.9)/0.1,0,1);},{response:0.3});},400);}
 
 /* --- menu principal --- */
 let MENU_STATE='main',NEWOPT=null;
-function showMenu(state){MENU_STATE=state||'main';if(G&&!G.demo){saveGame();}const m=$('#menu');m.classList.remove('hidden');document.body.classList.add('inmenu');renderMenu();if(PANEL.open)closePanel();popClose();}
+function showMenu(state){MENU_STATE=state||'main';coachHide();if(G&&!G.demo){saveGame();}const m=$('#menu');m.classList.remove('hidden');document.body.classList.add('inmenu');renderMenu();if(PANEL.open)closePanel();popClose();}
 function hideMenu(){$('#menu').classList.add('hidden');document.body.classList.remove('inmenu');}
 function slotTxt(i){const d=readSlot(i);if(!d)return null;const sc=SCENARIOS.find(s=>s.id===d.scen);const ago=Math.round((Date.now()-d.savedAt)/60000);
   return `${esc(d.coName)} · ${sc?esc(sc.sub):'Bac à sable'} · ${fmtDate(d.day).txt} · ${fmtCr(d.cash)} · ${ago<60?ago+' min':ago<1440?Math.round(ago/60)+' h':Math.round(ago/1440)+' j'}`;}
 function renderMenu(){const m=$('#menu'),cur=slotCur(),cont=readSlot(cur),U=unlocked();let body='';
   if(MENU_STATE==='main')body=`${cont?`<button class="mbtn pri" data-a="m" data-v="continue"><b>Continuer</b><small>${slotTxt(cur)}</small></button>`:''}
-    <button class="mbtn ${cont?'':'pri'}" data-a="m" data-v="camp"><b>Campagne</b><small>3 chapitres à objectifs</small></button>
-    <button class="mbtn" data-a="m" data-v="sand"><b>Bac à sable</b><small>Ta compagnie, tes règles, sans fin</small></button>
+    <button class="mbtn ${cont?'':'pri'}" data-a="m" data-v="career"><b>Nouvelle carrière</b><small>Un Kestrel usagé, 10 000 cr, et Ada pour te guider</small></button>
+    <button class="mbtn" data-a="m" data-v="sand"><b>Bac à sable</b><small>Tout débloqué, tes règles, sans fin</small></button>
     <button class="mbtn" data-a="m" data-v="load"><b>Charger</b><small>3 emplacements de sauvegarde</small></button>
     <button class="mbtn" data-a="m" data-v="opts"><b>Réglages</b><small>Sons, vibrations</small></button>`;
   else if(MENU_STATE==='camp')body=SCENARIOS.map(s=>{const lk=!U.includes(s.id);return `<button class="mbtn ${lk?'lk':''}" data-a="m" data-v="scen" data-s="${s.id}" ${lk?'disabled':''}><b>${esc(s.sub)} · ${esc(s.name)}</b><small>${lk?'Termine le chapitre précédent':esc(s.desc)}</small><small class="goalm">${lk?'':esc(s.goal)+' · '+s.limit+' jours'}</small></button>`;}).join('')+back();
@@ -1104,6 +1132,7 @@ function menuAct(v,b){blip('tap');
   if(v==='main'||v==='camp'||v==='sand'||v==='load'||v==='opts'){if(v==='main'&&G&&G.over&&!G.demo){}MENU_STATE=v;$('#modal').classList.add('hidden');$('#menu').classList.remove('hidden');renderMenu();return;}
   if(v==='continue'){if(loadSlot(slotCur()))startLoaded();return;}
   if(v==='scen'){PEND={scen:b.dataset.s};MENU_STATE='slots';renderMenu();return;}
+  if(v==='career'){PEND={scen:'career',coName:'Fret Halo & Cie'};MENU_STATE='slots';renderMenu();return;}
   if(v==='opt'){const k=b.dataset.k;NEWOPT[k]=k==='hq'?b.dataset.x:+b.dataset.x;const n=$('#mName');if(n)NEWOPT.coName=n.value||NEWOPT.coName;renderMenu();return;}
   if(v==='slots'){const n=$('#mName');if(n)NEWOPT.coName=n.value.trim()||'Ma compagnie';PEND={scen:'sandbox',...NEWOPT,rivals:['vega','kael','orfeu'].slice(0,NEWOPT.rivals)};MENU_STATE='slots';renderMenu();return;}
   if(v==='newin'){const i=+b.dataset.i;if(readSlot(i)&&!b.dataset.armed){confirmInline(b,`<b>Écraser l'emplacement ${i} ?</b><small>Touche encore pour confirmer</small>`,()=>{});return;}
@@ -1111,10 +1140,11 @@ function menuAct(v,b){blip('tap');
   if(v==='loadin'){if(loadSlot(+b.dataset.i))startLoaded();return;}
   if(v==='del'){confirmInline(b,'Sûr ?',()=>{try{localStorage.removeItem(SKEY(+b.dataset.i));}catch(e){}renderMenu();});return;}
   if(v==='keep'){G.over=null;G.scen='sandbox';G.speed=1;$('#modal').classList.add('hidden');saveGame();topUpdate();return;}}
-function startLoaded(fresh){hideMenu();$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
+function startLoaded(fresh){hideMenu();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
   if(!fresh){const rep=offlineCatchUp();if(rep&&rep.days>0.2){queueEvent({title:'Pendant ton absence',icon:'spark',good:true,txt:`${rep.h.toFixed(1).replace('.',',')} h d'absence, soit ${rep.days.toFixed(1).replace('.',',')} jours de jeu. Tes pilotes ont fait ${rep.deliv} livraison${rep.deliv>1?'s':''} : ${fmtCr(rep.cash,true)}.`,choices:[{t:'Reprendre la main',f:()=>{}}],def:0});}}
-  MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();
-  if(fresh&&G.scen==='s1')setTimeout(()=>queueEvent({title:'L\'héritage d\'Ada',icon:'flag',good:true,txt:'Ada t\'a laissé un vieux Workhorse et une licence. Ouvre Contrats, choisis une livraison et affecte-lui ton vaisseau. Coche « pilote automatique » dans Flotte pour qu\'il travaille seul. Objectif : 3 M cr de valeur en un an.',choices:[{t:'Au travail',f:()=>{openTab('contracts');}}],def:0}),500);
+  MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();if(!fresh&&G.career&&G.tut>=0&&G.tut<TUT.length)setTimeout(tutShow,300);
+  if(fresh&&G.career){G.speed=0;setTimeout(()=>{tutStart();topUpdate();},400);}
+  else if(fresh&&G.scen==='s1')setTimeout(()=>queueEvent({title:'L\'héritage d\'Ada',icon:'flag',good:true,txt:'Ada t\'a laissé un vieux Workhorse et une licence. Ouvre Contrats, choisis une livraison et affecte-lui ton vaisseau. Coche « pilote automatique » dans Flotte pour qu\'il travaille seul. Objectif : 3 M cr de valeur en un an.',choices:[{t:'Au travail',f:()=>{openTab('contracts');}}],def:0}),500);
   else if(fresh){const sc=SCENARIOS.find(s=>s.id===G.scen);if(sc)setTimeout(()=>queueEvent({title:sc.name,icon:'flag',good:true,txt:sc.desc+' Objectif : '+sc.goal.charAt(0).toLowerCase()+sc.goal.slice(1)+' en '+sc.limit+' jours.',choices:[{t:'C\'est parti',f:()=>{}}],def:0}),500);}}
 
 /* --- boucle --- */
@@ -1140,6 +1170,61 @@ function elastic(){let sc=null,y0=0,off=0;
   const rel=()=>{if(!sc)return;if(off){const el=sc;spring('rb',off,0,v=>el.style.transform=v?`translateY(${v}px)`:'',{response:0.4,damping:0.8});}sc=null;off=0;};
   document.addEventListener('touchend',rel,{passive:true});document.addEventListener('touchcancel',rel,{passive:true});}
 document.addEventListener('DOMContentLoaded',boot);
+
+/* ===== carrière progressive : objectifs, déblocages, tutoriel d'Ada ===== */
+const kStr=n=>fmtCr(n);
+const MILESTONES=[
+ {t:'Gagner tes premiers 25 000 cr',ok:g=>g.cash>=25000,prog:g=>g.cash/25000,txt:g=>fmtCr(g.cash)+' / 25 000 cr'},
+ {t:'Devenir Artisan : 150 000 cr de valeur',ok:()=>coValue()>=1.5e5,prog:()=>coValue()/1.5e5,txt:()=>fmtCr(coValue())+' / 150 000 cr'},
+ {t:'Acheter un 2e vaisseau et recruter un pilote',ok:g=>g.ships.length>=2&&g.pilots.some(p=>!p.me),prog:g=>((g.ships.length>=2)+g.pilots.some(p=>!p.me))/2,txt:g=>`${g.ships.length>=2?'✓':'·'} vaisseau  ${g.pilots.some(p=>!p.me)?'✓':'·'} pilote`},
+ {t:'Devenir Transporteur : 500 000 cr de valeur',ok:()=>coValue()>=5e5,prog:()=>coValue()/5e5,txt:()=>fmtCr(coValue())+' / 500 000 cr'},
+ {t:'Devenir Compagnie : 2 M cr de valeur',ok:()=>coValue()>=2e6,prog:()=>coValue()/2e6,txt:()=>fmtCr(coValue())+' / 2 M cr'},
+ {t:'Prendre le nord à Vega : n°1 à Corvus, Lumen et Kestrel 30 jours',ok:g=>(g.flags.s2streak||0)>=30,prog:g=>(g.flags.s2streak||0)/30,txt:g=>(g.flags.s2streak||0)+' / 30 jours en tête'},
+ {t:'Devenir Consortium : 8 M cr de valeur',ok:()=>coValue()>=8e6,prog:()=>coValue()/8e6,txt:()=>fmtCr(coValue())+' / 8 M cr'},
+ {t:'Racheter Kael Logistique',ok:g=>!!g.flags.took_kael,prog:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?r.ownedByPlayer/0.51:1;},txt:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?Math.round(r.ownedByPlayer*100)+' % / 51 % des actions':'Racheté';}},
+ {t:'Bâtir un Empire : 30 M cr de valeur',ok:()=>coValue()>=3e7,prog:()=>coValue()/3e7,txt:()=>fmtCr(coValue())+' / 30 M cr'}];
+const UNLOCK_TXT=[null,
+ {t:'Te voilà Artisan',b:'Le chantier est ouvert : achète un deuxième vaisseau dans Flotte. Puis recrute un pilote dans Équipage. Un pilote recruté peut voler seul en pilote automatique pendant que tu choisis tes propres contrats. Les lignes de passagers apparaissent aussi.',spot:'#r_fleet'},
+ {t:'Transporteur !',b:'Les grandes compagnies t\'ont remarqué : Consortium Vega, Kael Logistique, Maison d\'Orfeu. Leurs parts de marché s\'affichent autour des systèmes. Empire ouvre les hangars, dépôts et ateliers ; Finances ouvre la banque. La contrebande paie bien, mais gare aux douanes.',spot:'#r_empire'},
+ {t:'Une vraie compagnie',b:'Recherche, mines et usines sont disponibles dans Empire. Les factions te connaissent : sers leurs systèmes pour toucher des subventions (Finances › Factions). Les événements deviennent plus fréquents.',spot:'#r_empire'},
+ {t:'Consortium',b:'La Bourse ouvre dans Finances : achète les actions des rivaux jusqu\'à l\'OPA. Les stations privées se construisent dans Empire. Garde plus de 50 % de ta propre compagnie.',spot:'#r_finance'},
+ {t:'Empire',b:'Tu domines le commerce de la galaxie. Continue aussi longtemps que tu veux.',spot:null}];
+function careerCheck(){if(!G.career||G.demo)return;
+  const r=rankOf(coValue())[1];if(r>(G.rank||0)){for(let k=(G.rank||0)+1;k<=r;k++){const u=UNLOCK_TXT[k];if(u)adaSay(u.t,u.b,u.spot);}G.rank=r;log(`Ta compagnie passe au rang ${RANKS[r][0]}.`,'good');blip('cash');}
+  if((G.rank||0)>=3){const ok=['corvus','lumen','kest'].every(z=>leaderOf(z)==='p');G.flags.s2streak=ok?(G.flags.s2streak||0)+1:0;}
+  while((G.ms||0)<MILESTONES.length&&MILESTONES[G.ms||0].ok(G)){G.ms=(G.ms||0)+1;const n=MILESTONES[G.ms];
+    if(G.ms>=MILESTONES.length){gameOver(true,'Empire bâti',`${G.coName} règne sur le fret de la galaxie en ${Math.ceil(G.day)} jours. Tu peux continuer à jouer.`);break;}
+    if(G.ms>1)adaSay('Objectif atteint','Prochain cap : '+n.t.charAt(0).toLowerCase()+n.t.slice(1)+'.',null);}}
+
+/* --- carte du mentor (Ada) + mise en avant --- */
+const ADAQ=[];let TUTI=null;
+function coachEl(){let c=$('#coach');if(!c){document.body.insertAdjacentHTML('beforeend','<div id="coach" class="mat heavy" role="status"></div>');c=$('#coach');}return c;}
+function spot(sel){$$('.spot').forEach(e=>e.classList.remove('spot'));MAP.spot=null;if(!sel)return;if(sel.startsWith('map:')){MAP.spot=sel.slice(4);return;}const el=$(sel);if(el)el.classList.add('spot');}
+function coach(title,body,btn,onBtn,step){const c=coachEl();c.innerHTML=`<span class="av ada">A</span><div class="cb"><b>${esc(title)}</b><p>${body}</p>${btn?`<button class="btn" id="coachBtn">${esc(btn)}</button>`:''}${step?`<small class="cstep">${step}</small>`:''}</div>${btn?'':'<button class="ib" id="coachX" aria-label="Masquer">'+ic('close',18)+'</button>'}`;
+  c.classList.add('show');fx(c,'reveal',500);const b=$('#coachBtn');if(b)b.onclick=()=>{blip('tap');onBtn&&onBtn();};const x=$('#coachX');if(x)x.onclick=()=>{c.classList.remove('show');spot(null);};}
+function coachHide(){const c=$('#coach');if(c)c.classList.remove('show');spot(null);}
+function adaSay(t,b,sp){if(OFFLINE||!G||G.demo)return;ADAQ.push({t,b,sp});if(G.tut>=0&&G.tut<TUT.length)return;adaNext();}
+function adaNext(){const m=ADAQ.shift();if(!m){coachHide();return;}coach(m.t,esc(m.b),'Compris',()=>adaNext());spot(m.sp);}
+// étapes du tutoriel
+const TUT=[
+ {t:'Bienvenue, patron',b:'Moi c\'est Ada. Tu démarres avec un Kestrel usagé et 10 000 cr. C\'est toi qui pilotes : pas de salaire à verser, mais chaque jour de vol coûte de l\'entretien. On commence ?',btn:'On commence'},
+ {t:'Ton port d\'attache',b:'Voici Néon Prime, ton siège. Touche-le sur la carte.',spot:'map:prime',done:()=>MAP.sel&&MAP.sel.k==='sys'&&MAP.sel.id==='prime'},
+ {t:'Les contrats',b:'Des clients cherchent un transporteur. Ouvre <b>Contrats</b>, à droite.',spot:'#r_contracts',done:()=>PANEL.open&&VIEW&&VIEW.tab==='contracts'},
+ {t:'Choisir une livraison',b:'Ton Kestrel porte 12 t. Les contrats qu\'il peut prendre sont en haut. Touche <b>Affecter</b> sur l\'un d\'eux.',spot:'#pb [data-a=assignv]',done:()=>VIEW&&VIEW.sub==='assign'||G.ships.some(s=>s.job)},
+ {t:'Choisir le vaisseau',b:'Le jeu estime ce que chaque vaisseau rapporterait. Touche ton Kestrel pour partir.',spot:'#pb .lrow.best',done:()=>G.ships.some(s=>s.job)},
+ {t:'Le temps',b:'Ton Kestrel va charger puis livrer. Accélère le temps avec <b>×2</b> ou <b>×4</b>. La pause est à gauche.',spot:'#speed',done:()=>G.speed>=2||G.stats.deliv>0},
+ {t:'En route',b:'Livre avant le délai pour être payé plein tarif. Chaque système où tu livres pour la première fois se dévoile, avec ses voisins.',done:()=>G.stats.deliv>0},
+ {t:'Première paie !',b:'Bien joué. Recommence : choisis un nouveau contrat dans Contrats. Garde un œil sur l\'usure dans <b>Flotte</b> : au-delà de 70 %, les pannes guettent. Premier cap : 25 000 cr.',btn:'Compris'}];
+function tutStart(){G.tut=0;tutShow();}
+function tutShow(){const s=TUT[G.tut];if(!s){G.tut=TUT.length;coachHide();adaNext();return;}coach(s.t,s.b,s.btn,()=>{G.tut++;tutShow();},`Étape ${G.tut+1} sur ${TUT.length}`);spot(s.spot);}
+function tutTick(){if(!G||G.demo||!G.career)return;
+  if(G.tut>=0&&G.tut<TUT.length){const s=TUT[G.tut];if(s.spot&&!s.spot.startsWith('map:')&&!$('.spot'))spot(s.spot);if(s.done&&s.done()){G.tut++;blip('ok');tutShow();}}
+  // conseils ponctuels
+  const k=G.ships[0];if(k&&k.wear>62&&!G.ada.wear){G.ada.wear=1;adaSay('Ton vaisseau fatigue',`${k.name} est usé à ${Math.round(k.wear)} %. Envoie-le en révision depuis Flotte quand il est à quai : une panne coûte bien plus cher.`,'#r_fleet');}
+  if(G.cash<1500&&!G.ada.poor&&G.day>3){G.ada.poor=1;adaSay('Trésorerie serrée','Il te reste peu de crédits. Privilégie les contrats proches et bien payés, et évite les trajets à vide.',null);}
+  if(F('auto')&&!G.ada.auto){G.ada.auto=1;adaSay('Ton premier pilote','Ouvre son vaisseau dans Flotte et coche « Pilote automatique » : il trouvera ses contrats tout seul, même quand le jeu est fermé.','#r_fleet');}
+  if(G.ships.length>=2&&!G.pilots.some(p=>!p.me)&&!G.ada.crew&&F('crew')){G.ada.crew=1;adaSay('Un vaisseau sans pilote','Ton nouveau vaisseau attend un pilote. Recrute-le dans Équipage.','#r_crew');}}
+setInterval(tutTick,300);
 
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
