@@ -161,7 +161,7 @@ body.inmenu #top,body.inmenu #rail,body.inmenu #goal,body.inmenu #ticker,body.in
 <script>
 /* ===== CARGO EMPIRE · données du monde ===== */
 const PAL={ink:'#000000',night:'#07030b',violet:'#3B0855',plum:'#852467',coral:'#FD8083',pink:'#EE227D',steel:'#498099',teal:'#30C0B7'};
-const DAY_SEC=60;            // 1 jour de jeu = 60 s à ×1
+const DAY_SEC=24;            // 1 jour de jeu = 24 s à ×1
 const OFFLINE_CAP_H=8;       // gains hors-ligne plafonnés à 8 h
 const OFFLINE_DAY_PER_H=1;   // hors-ligne : 1 jour de jeu par heure réelle
 
@@ -392,7 +392,7 @@ function newGame(opt){
     for(const z of r.zone)G.sys[z].del[r.id]=r.ships*0.11/Math.max(1,r.zone.length/3)/0.033*0.9;}
   for(const s of SYS)G.sys[s.id].del.ind=s.pop*0.12/0.033;
   if(!career&&(!sc||sc.id!=='s1'))for(const s of G.ships)s.auto=true;
-  for(let i=0;i<5;i++)genContracts(true);
+  for(let i=0;i<5;i++)genContracts(true);genUsed();
   updShares();log('Fondation de '+G.coName+' à '+SYSM[G.hq].name+'.','info');
   return G;}
 function addShip(model,loc,pilot){const M=MODELS[model];const n=G.ships.filter(s=>s.model===model).length+1;
@@ -410,7 +410,7 @@ function coValue(){if(!G)return 0;let v=G.cash+infraValue();for(const s of G.shi
   for(const l of G.loans)v-=l.left*l.pay;for(const r of G.rivals)v+=r.ownedByPlayer*rivalValue(r)*0.9;
   return v+Math.max(0,avgProfit())*25;}
 function rivalValue(r){return r.cash+r.ships*520000;}
-const RANKS=[['Indépendant',0],['Artisan',1.5e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
+const RANKS=[['Indépendant',0],['Artisan',1.2e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
 function rankOf(v){let i=0;RANKS.forEach((r,k)=>{if(v>=r[1])i=k;});return [RANKS[i][0],i];}
 function log(txt,kind){G.journal.push({day:G.day,txt,kind:kind||'info'});if(G.journal.length>160)G.journal.shift();if(typeof onLog==='function')onLog(txt,kind);}
 
@@ -467,8 +467,9 @@ function mkContract(from,init){
     const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful&&F('lab')?S0.fac:null;if(fac)rw*=1.3;
     if(atWar(from,to)&&!init)return null;
     c={type:fac?'faction':'fret',fac,good:g,qty,reward:Math.round(rw)};}
+  if(c.type==='fret'&&rnd()<0.18){c.express=true;c.reward*=1.5;}
   c.reward=Math.round(c.reward*compFactor(from)/10)*10;
-  Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:G.day+Math.ceil(days*2.3+2+rnd()*3)});
+  Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:c.express?G.day+Math.max(1,Math.round((days*1.25+0.8)*10)/10):G.day+Math.ceil(days*2.3+2+rnd()*3)});
   return c;}
 const deG=g=>{const n=(GOODS[g]||{name:'marchandises'}).name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
 const cTitle=c=>c.type==='pax'?`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name}`:c.type==='contra'?`${c.qty} t ${deG(c.good)} sans manifeste`:`${c.qty} t ${deG(c.good)}`;
@@ -512,7 +513,7 @@ function arrive(s){
   if(j.phase==='pickup'){s.state='load';s.timer=0.25;j.phase='loading';return;}
   if(j.phase==='deliver'){
     if(c.type==='pax'){const p=pilotById(s.pilot);let earnt=Math.min(shipPax(s),c.pax)*c.fare*(p&&p.traits.includes('charmeur')?1.15:1)*(has('liners')?1.1:1)*(p&&p.traits.includes('star')?1.08:1);
-      if(G.sys[node].infra.station)earnt*=1.1;earnt=Math.round(earnt);earn(earnt,'Passagers');s.earned+=earnt;markDel(node,1);j.trips++;
+      if(G.sys[node].infra.station)earnt*=1.1;earnt=Math.round(earnt);earn(earnt,'Passagers');if(!OFFLINE)floater(node,'+'+fmtCr(earnt));s.earned+=earnt;markDel(node,1);j.trips++;
       if(G.day>=j.until){log(`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name} terminée : ${j.trips} trajets.`,'good');s.job=null;goIdle(s);G.rep[SYSM[c.from].fac]+=3;return;}
       // retour
       const back=node===c.to?c.from:c.to;s.state='load';s.timer=0.2;j.next=back;j.phase='loading';return;}
@@ -523,7 +524,7 @@ function finishDelivery(s){const j=s.job,c=j.c,p=pilotById(s.pilot);let pay=c.re
   const fac=SYSM[c.to].fac;if(c.type==='faction')G.rep[c.fac]+=8*(has('lobby')?1.5:1);else if(c.type!=='contra')G.rep[fac]+=1.2*(has('lobby')?1.5:1);else{G.rep.frat+=2;}
   if(p){p.xp+=20*(has('training')?1.5:1);if(p.xp>=100*p.skill&&p.skill<5){p.skill++;p.xp=0;log(`${p.name} passe niveau ${p.skill}.`,'good');}}
   log(`${s.name} livre à ${SYSM[c.to].name} : ${fmtCr(pay,true)}${late?' (en retard)':''}.`,late?'warn':'good');
-  if(typeof onDeliver==='function')onDeliver(s,pay,c);
+  if(typeof onDeliver==='function')onDeliver(s,pay,c);if(!OFFLINE)floater(c.to,'+'+fmtCr(pay));
   s.job=null;goIdle(s);}
 function markDel(sys,n){const d=G.sys[sys].del;d.p=(d.p||0)+n;}
 function goIdle(s){s.state='idle';s.path=null;s.job=null;s.cargo=null;}
@@ -547,7 +548,8 @@ function tick(dtDays){
     if(s.state==='move'){const a=s.path[s.seg],b=s.path[s.seg+1];s.prog+=dtDays*shipSpeed(s)/linkDays(a,b);
       const p=pilotById(s.pilot);s.wear=Math.min(100,s.wear+dtDays*1.15/MODELS[s.model].rel*(p&&p.traits.includes('mecano')?0.65:1));
       if(rnd()<dtDays*Math.pow(Math.max(0,(s.wear-45)/55),2)*0.35*(has('predict')?0.6:1)*(p&&p.traits.includes('prudent')?0.7:1)){breakDown(s);continue;}
-      if(s.prog>=1){s.prog=0;s.seg++;s.loc=b;const fin=s.seg>=s.path.length-1;if(!nodeRisks(s,b,fin))continue;if(fin)arrive(s);}}
+      if(s.prog>0.2&&s.prog<0.7&&!s._enc&&rnd()<dtDays*0.9){s._enc=1;if(G.career)encounter(s);}
+      if(s.prog>=1){s.prog=0;s.seg++;s.loc=b;s._enc=0;if(s.extra&&s.seg>=s.path.length-1){earn(s.extra,'Revente');if(!OFFLINE)floater(b,'+'+fmtCr(s.extra));s.extra=0;}const fin=s.seg>=s.path.length-1;if(!nodeRisks(s,b,fin))continue;if(fin)arrive(s);}}
     else if(s.state==='load'||s.state==='maint'||s.state==='broken'||s.state==='rest'){s.timer-=dtDays;if(s.timer<=0){
       if(s.state==='rest'){s.state='idle';continue;}
       if(s.state==='maint'){s.wear=0;s.state='idle';toast(`${s.name} sort de révision`,'good');}
@@ -623,6 +625,7 @@ function weekly(day){
   for(const f in FACTIONS){if(G.rep[f]<25)continue;let n=0;for(const s of SYS)if(s.fac===f)n+=G.sys[s.id].del.p||0;
     if(n>=3){const sub=Math.round(Math.min(90000,n*1600*G.rep[f]/25));earn(sub,'Subvention');log(`Subvention ${FACTIONS[f].de} : ${fmtCr(sub,true)}.`,'good');}}
   for(const f in G.rep)G.rep[f]=clamp(G.rep[f]*0.99,-100,100);
+  genUsed();
   // vivier de pilotes
   G.pool.splice(0,2);while(G.pool.length<5)G.pool.push(mkPilot(rint(1,4)));
   // OPA hostile si tu ne contrôles plus ta compagnie
@@ -713,6 +716,39 @@ function offlineCatchUp(){const h=Math.min(OFFLINE_CAP_H,(Date.now()-(G.savedAt|
   const days=h*OFFLINE_DAY_PER_H,c0=G.cash,d0=G.stats.deliv,j0=G.journal.length;OFFLINE=true;let left=days;
   while(left>0&&!G.over){const st=Math.min(0.05,left);tick(st);left-=st;}OFFLINE=false;
   return {h,days,cash:G.cash-c0,deliv:G.stats.deliv-d0,log:G.journal.slice(j0).slice(-8)};}
+
+/* --- vaisseaux d'occasion (moins chers, déjà usés) --- */
+function genUsed(){const L=['kestrel','kestrel','workhorse','workhorse','lumen','scrapclaw'].concat(G.rank>=2?['hauler','voidstalker']:[]);G.used=[];
+  for(let i=0;i<3;i++){const m=i===0?'kestrel':pick(L);if(MODELS[m].tech&&!has(MODELS[m].tech)&&G.rank<2)continue;const f=0.3+rnd()*0.18;G.used.push({id:uid(),model:m,price:Math.round(MODELS[m].price*f/1000)*1000,wear:rint(35,62),seller:pick(['un ferrailleur de Forge Rouille','une veuve de convoyeur','la Guilde (saisie)','un pilote à la retraite','Kael & Fils (reprise)'])});}}
+/* --- abandon d'une mission --- */
+function abandonJob(s){const j=s.job;if(!j)return;const c=j.c;
+  if(c.type==='pax'){j.until=G.day;log(`${s.name} terminera la ligne après ce trajet.`,'info');return 'line';}
+  const pen=j.phase==='deliver'||j.phase==='unloading'?Math.round(c.reward*0.25):0;if(pen)spend(pen,'Dédit');G.rep[SYSM[c.from].fac]-=2;
+  s.job=null;s.cargo=null;if(s.state==='move'&&s.path)s.path=s.path.slice(0,s.seg+2);else if(s.state==='load')goIdle(s);
+  log(`${s.name} abandonne « ${cTitle(c)} »${pen?` (dédit ${fmtCr(pen)})`:''}.`,'warn');return pen;}
+/* --- rencontres en route : des choix pendant les trajets --- */
+let ENC_CD=0;
+function encounter(s){if(OFFLINE||G.demo||G.day<ENC_CD||!$('#modal').classList.contains('hidden'))return;const p=pilotById(s.pilot);if(!(p&&p.me)&&G.rank>=2)return;
+  ENC_CD=G.day+1.2;const a=SYSM[s.path[s.seg]],b=SYSM[s.path[s.seg+1]],L=linkDays(a.id,b.id),delay=d=>{s.prog=Math.max(-0.5,s.prog-d*shipSpeed(s)/L);};
+  const c=s.job&&s.job.c,dest=SYSM[s.path[s.path.length-1]].name,r=rnd(),who=p&&p.me?'Ton':s.name+' :';
+  const E=[
+   ()=>({title:'Appel de détresse',icon:'alert',txt:`Une navette de mineurs dérive entre ${a.name} et ${b.name}. Les remorquer te ferait perdre une demi-journée.`,
+     choices:[{t:'Les secourir',f:()=>{delay(0.5);const g=rint(2,8)*1000;earn(g,'Récompense');G.rep[a.fac]+=4;toast(`Les mineurs te remercient : ${fmtCr(g,true)}`,'good');}},{t:'Continuer ta route',f:()=>{}}],def:1}),
+   ()=>({title:'Raccourci',icon:'map',txt:`Une nébuleuse coupe la route vers ${b.name}. La traverser fait gagner du temps, mais secoue la coque.`,
+     choices:[{t:'Couper par la nébuleuse',f:()=>{s.prog=Math.min(0.98,s.prog+0.45);s.wear=Math.min(100,s.wear+12);toast('Traversée réussie, coque secouée','warn');}},{t:'Rester sur la route balisée',f:()=>{}}],def:1}),
+   ()=>{const v=rint(3,7)*1000;return {title:'Une caisse en plus',icon:'box',txt:`Au ravitaillement, un inconnu te propose ${fmtCr(v)} pour déposer une caisse sans étiquette à ${dest}. La douane pourrait la trouver.`,
+     choices:[{t:'Accepter la caisse',f:()=>{if(FACTIONS[SYSM[s.path[s.path.length-1]].fac].lawful&&rnd()<0.3){spend(Math.round(v*0.8),'Amende');toast('Douane : la caisse est saisie, amende','bad');}else{earn(v,'Caisse livrée');toast(`Caisse livrée : ${fmtCr(v,true)}`,'good');}}},{t:'Refuser',f:()=>{}}],def:1};},
+   ()=>({title:'Épave dérivante',icon:'spark',txt:`Les capteurs repèrent une épave près de ${b.name}. La fouiller prend quelques heures.`,
+     choices:[{t:'Fouiller l\'épave',f:()=>{delay(0.3);if(rnd()<0.75){const g=rint(2,9)*1000;earn(g,'Récupération');toast(`Pièces revendables : ${fmtCr(g,true)}`,'good');}else{s.wear=Math.min(100,s.wear+10);toast('Piège à pillards : coque abîmée','bad');}}},{t:'Passer ton chemin',f:()=>{}}],def:1}),
+   ()=>({title:'Contrôle de patrouille',icon:'flag',txt:`Une patrouille ${FACTIONS[b.fac].de} veut inspecter ta soute. Ça prendra du temps… à moins d'un petit geste.`,
+     choices:[{t:'Laisser inspecter',f:()=>{delay(0.25);G.rep[b.fac]+=1;}},{t:'Glisser 1 500 cr',f:()=>{spend(1500,'Pot-de-vin');G.rep[b.fac]-=2;}}],def:0}),
+   ()=>({title:'Voyant rouge',icon:'wrench',txt:`Un injecteur fatigue. Tu peux bricoler toi-même ou payer un remorqueur rapide.`,
+     choices:[{t:'Bricoler (usure +8)',f:()=>{s.wear=Math.min(100,s.wear+8);delay(0.15);}},{t:'Payer 2 000 cr',f:()=>{spend(2000,'Dépannage');}}],def:0}),
+   ()=>{if(!c||c.type!=='fret')return null;const bonus=Math.round(c.reward*0.3);return {title:'Client pressé',icon:'spark',txt:`Le client de « ${cTitle(c)} » propose ${fmtCr(bonus)} de prime si tu pousses les moteurs. Ça use le vaisseau.`,
+     choices:[{t:'Pousser les moteurs',f:()=>{s.prog=Math.min(0.98,s.prog+0.3);s.wear=Math.min(100,s.wear+7);c.reward+=bonus;toast(`Prime promise : ${fmtCr(bonus,true)}`,'good');}},{t:'Garder ton allure',f:()=>{}}],def:1};},
+   ()=>{const g=pick(['silk','chips','meds','he3']),q=rint(2,4),buy=Math.round(GOODS[g].base*q*0.55),sell=Math.round(priceOf(s.path[s.path.length-1],g)*q);return {title:'Marchand ambulant',icon:'box',txt:`Un marchand brade ${q} t ${deG(g)} pour ${fmtCr(buy)}. À ${dest}, ça se revend environ ${fmtCr(sell)}.`,
+     choices:[{t:`Acheter (${fmtCr(buy)})`,f:()=>{spend(buy,'Achat');s.extra=(s.extra||0)+Math.round(sell*(0.8+rnd()*0.4));toast('Marchandise à bord','good');}},{t:'Non merci',f:()=>{}}],def:1};}];
+  let e=null;for(let i=0;i<5&&!e;i++)e=pick(E)();if(e)queueEvent(e);}
 
 /* ===== carte 2D néon : rendu canvas + gestes (glisser, pincer, élan, rebond) ===== */
 const MAP={cv:null,ctx:null,W:0,H:0,dpr:1,cam:{x:390,y:232,z:1.6},sel:null,hl:null,t:0,safe:{l:0,r:0,t:0,b:0}};
@@ -816,9 +852,15 @@ function mapDraw(dt){if(!G)return;MAP.t+=dt;const c=MAP.ctx,W=MAP.W,H=MAP.H,z=MA
   for(const s of G.ships){const [x,y]=shipScreen(s);let ang=-Math.PI/2;if(s.state==='move'){const p=shipPos(s);ang=Math.atan2(p.b.y-p.a.y,p.b.x-p.a.x);}
     const sel=MAP.sel&&MAP.sel.k==='ship'&&MAP.sel.id===s.id;const col=s.state==='broken'?PAL.coral:s.state==='maint'?PAL.steel:PAL.pink;
     if(s.state==='move'){c.fillStyle=PAL.pink+'40';c.beginPath();c.arc(x-Math.cos(ang)*7,y-Math.sin(ang)*7,6,0,Math.PI*2);c.fill();}
-    chevron(c,x,y,ang,sel?9:7.5,col,'#fff',1);if(sel){c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(x,y,14,0,Math.PI*2);c.stroke();}}}
+    chevron(c,x,y,ang,sel?9:7.5,col,'#fff',1);if(sel){c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(x,y,14,0,Math.PI*2);c.stroke();}}
+  drawFloaters(c,dt);}
 function chevron(c,x,y,a,s,fill,stroke,al){c.save();c.translate(x,y);c.rotate(a+Math.PI/2);c.globalAlpha=al;c.fillStyle=fill;c.strokeStyle='#000';c.lineWidth=2;
   c.beginPath();c.moveTo(0,-s*1.3);c.lineTo(s,s);c.lineTo(0,s*0.45);c.lineTo(-s,s);c.closePath();c.stroke();c.fill();c.restore();}
+
+const FLOAT=[];function floater(sys,txt){FLOAT.push({sys,txt,t:0});}
+function drawFloaters(c,dt){for(const f of FLOAT){f.t+=dt;const S=SYSM[f.sys];const [x,y]=w2s(S.x,S.y);const k=f.t/1.8;c.globalAlpha=Math.max(0,1-k*k);
+  c.font='800 16px system-ui,sans-serif';c.textAlign='center';c.fillStyle='#000';c.fillText(f.txt,x+1,y-30-k*40+1);c.fillStyle=PAL.teal;c.fillText(f.txt,x,y-30-k*40);c.globalAlpha=1;}
+  for(let i=FLOAT.length-1;i>=0;i--)if(FLOAT[i].t>1.8)FLOAT.splice(i,1);}
 
 /* ===== interface ===== */
 let VIEW=null;            // {tab, sub, arg}
@@ -910,7 +952,7 @@ const VIEWS={
   const free=G.ships.filter(s=>s.state==='idle'&&s.pilot).length;
   return {h:`${F('pax')?seg('cf',f,[['all','Tous'],['fret','Fret'],['pax','Passagers']].concat(F('contra')?[['contra','Contrebande']]:[])):''}
    <p class="hint">${L.length} contrats ouverts · ${free} vaisseau${free>1?'x':''} libre${free>1?'s':''}${G.ships.some(s=>s.auto)?' · les pilotes en auto se servent aussi':''}</p>
-   ${L.map(c=>{const [k,col]=cKind(c);return `<article class="card ctr" data-a="cprev" data-id="${c.id}"><div class="row"><span class="kind" style="color:${col}">${k}</span><span class="flex"></span><b class="pay">${c.type==='pax'?fmtCr(c.perTrip)+'<small>/trajet</small>':fmtCr(c.reward)}</b></div>
+   ${L.map(c=>{const [k,col]=cKind(c);return `<article class="card ctr" data-a="cprev" data-id="${c.id}"><div class="row"><span class="kind" style="color:${col}">${k}</span>${c.express?chip('Express',PAL.coral):''}<span class="flex"></span><b class="pay">${c.type==='pax'?fmtCr(c.perTrip)+'<small>/trajet</small>':fmtCr(c.reward)}</b></div>
      <h3>${esc(cTitle(c))}</h3><p class="route">${esc(SYSM[c.from].name)} → ${esc(SYSM[c.to].name)} · ${c.j} saut${c.j>1?'s':''} · ~${fmtDays(c.days)}</p>
      <div class="row"><span class="meta">${c.type==='pax'?`${c.pax} passagers · ${c.weeks} semaines`:`Délai ${fmtDays(c.deadline-G.day)}`}${c.type==='contra'?' · <span class="neg">douanes</span>':''}${fit[c.id]?'':' · <span class="neg">trop gros pour ta flotte</span>'}${G.sys[c.from].blockade||G.sys[c.to].blockade?' · <span class="neg">blocus</span>':''}</span><span class="flex"></span><button class="btn sec" data-a="assignv" data-id="${c.id}">Affecter</button></div></article>`;}).join('')||'<p class="empty">Aucun contrat pour l\'instant. Accélère le temps : de nouveaux contrats arrivent chaque jour.</p>'}`};},
  assign(id){const c=G.contracts.find(x=>x.id===id);if(!c)return {h:'<p class="empty">Ce contrat vient d\'être pris par un rival.</p>',t:'Affecter'};MAP.hl=route(c.from,c.to);
@@ -924,7 +966,7 @@ const VIEWS={
      <span class="dot" style="background:${stCol(r.s)}"></span><span class="grow"><b>${esc(r.s.name)}</b><small>${esc(MODELS[r.s.model].role)} · ${r.why?esc(r.why):`arrivée ~${fmtDays(r.e.eta)} · à ${esc(SYSM[r.s.loc].name)}`}</small></span>
      ${r.why?'':`<span class="num ${r.e.net>=0?'pos':'neg'}">${fmtCr(r.e.net,true)}<small>net estimé</small></span>`}</button>`).join('')}`};},
  fleet(){const cap=fleetCap();const L=G.ships;
-  return {h:`<div class="row gap"><div class="kpi"><b>${L.length}/${cap}</b><span>vaisseaux</span></div><div class="kpi"><b>${L.filter(s=>s.state==='move'||s.state==='load').length}</b><span>en mission</span></div><div class="kpi"><b>${L.filter(s=>s.state==='idle').length}</b><span>à quai</span></div><span class="flex"></span>${F('buy')?'<button class="btn" data-a="sub" data-v="yard">Acheter</button>':''}</div>${F('buy')?'':'<p class="hint">Le chantier ouvre au rang Artisan, à 150 000 cr de valeur.</p>'}
+  return {h:`<div class="row gap"><div class="kpi"><b>${L.length}/${cap}</b><span>vaisseaux</span></div><div class="kpi"><b>${L.filter(s=>s.state==='move'||s.state==='load').length}</b><span>en mission</span></div><div class="kpi"><b>${L.filter(s=>s.state==='idle').length}</b><span>à quai</span></div><span class="flex"></span>${F('buy')?'<button class="btn" data-a="sub" data-v="yard">Acheter</button>':''}</div>${F('buy')?'':'<p class="hint">Le chantier ouvre au rang Artisan, à 120 000 cr de valeur. On y trouve des occasions dès 30 000 cr.</p>'}
    ${L.map(s=>`<button class="lrow" data-a="sub" data-v="ship" data-id="${s.id}"><span class="chev" style="color:${stCol(s)}">${ic('fleet',18)}</span><span class="grow"><b>${esc(s.name)}</b><small>${esc(shipStateTxt(s))}</small>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal,'État')}</span><span class="num">${s.pilot?esc(pilotById(s.pilot).name.split(' ')[0]):'<span class="neg">Sans pilote</span>'}<small>${s.auto?'auto':'manuel'}</small></span></button>`).join('')}`};},
  ship(id){const s=shipById(id);if(!s)return {h:'<p class="empty">Vaisseau introuvable.</p>'};const M=MODELS[s.model],p=pilotById(s.pilot);MAP.sel={k:'ship',id};
   const freeP=G.pilots.filter(x=>!x.ship);const mcost=Math.round(M.price*0.025*(G.sys[s.loc].infra.workshop?0.6:1)*(0.4+s.wear/100));
@@ -937,12 +979,14 @@ const VIEWS={
    ${F('contra')&&F('auto')&&!(p&&p.me)?`<label class="tog"><span><b>Contrebande autorisée</b><small>En pilote automatique, accepte aussi les cargaisons sans manifeste</small></span><input type="checkbox" data-a="toggle" data-k="allowContra" data-id="${s.id}" ${s.allowContra?'checked':''}><i></i></label>`:''}
    ${M.mine&&F('mine')?`<button class="btn sec wide" data-a="mine" data-id="${s.id}" ${s.state!=='idle'?'disabled':''}>${ic('pick',18)} Miner à ${esc(SYSM[s.loc].name)}${G.sys[s.loc].infra.depot&&SYSM[s.loc].res.length?'':' (dépôt et ressource requis)'}</button>`:''}
    ${s.state==='mine'?`<button class="btn sec wide" data-a="stopmine" data-id="${s.id}">Arrêter l'extraction</button>`:''}
+   ${s.job?`<button class="btn ghost wide" data-a="abandon" data-id="${s.id}">${s.job.c.type==='pax'?(s.job.until<=G.day?'Fin de ligne après ce trajet':'Arrêter la ligne après ce trajet'):'Abandonner ce contrat'+(s.job.phase==='deliver'?` · dédit ${fmtCr(Math.round(s.job.c.reward*0.25))}`:'')}</button>`:''}
    <div class="row gap"><button class="btn sec" data-a="maint" data-id="${s.id}" ${s.state==='move'||s.state==='load'||s.state==='maint'?'disabled':''}>${ic('wrench',18)} Révision · ${fmtCr(mcost)}</button>
    <button class="btn ghost" data-a="sellask" data-id="${s.id}" ${s.state==='move'||s.state==='load'||G.ships.length<2?'disabled':''}>Vendre · ${fmtCr(shipValue(s))}</button></div>
    <p class="hint">A rapporté ${fmtCr(s.earned)} depuis son achat.</p>`};},
  yard(){const cap=fleetCap(),full=G.ships.length>=cap;
   return {t:'Chantier',h:`<p class="hint">Livraison à ${esc(SYSM[G.hq].name)} (siège). ${full?'<span class="neg">Flotte pleine : construis un hangar dans Empire.</span>':`${cap-G.ships.length} place${cap-G.ships.length>1?'s':''} libre${cap-G.ships.length>1?'s':''}.`}</p>
-   ${Object.entries(MODELS).map(([k,M])=>{const lock=M.tech&&!has(M.tech);return `<article class="card"><div class="row"><b class="mname" style="color:${M.col}">${M.name}</b><span class="muted">${esc(M.role)}</span><span class="flex"></span><b class="pay">${fmtCr(M.price)}</b></div>
+   <h4>Occasions de la semaine</h4>${(G.used||[]).map(u=>{const M=MODELS[u.model];return `<article class="card"><div class="row"><b class="mname" style="color:${M.col}">${M.name}</b><span class="muted">${esc(M.role)} · usé à ${u.wear} %</span><span class="flex"></span><b class="pay">${fmtCr(u.price)}</b></div><p class="meta">${M.cargo} t · ${M.pax} cabines · vendu par ${esc(u.seller)} · neuf : ${fmtCr(M.price)}</p><div class="row"><span class="flex"></span><button class="btn sec" data-a="buyused" data-id="${u.id}" ${full||G.cash<u.price?'disabled':''}>Acheter</button></div></article>`;}).join('')||'<p class="hint">Plus d\'occasion cette semaine. Nouvelles offres chaque lundi.</p>'}
+   <h4>Neufs</h4>${Object.entries(MODELS).map(([k,M])=>{const lock=M.tech&&!has(M.tech);return `<article class="card"><div class="row"><b class="mname" style="color:${M.col}">${M.name}</b><span class="muted">${esc(M.role)}</span><span class="flex"></span><b class="pay">${fmtCr(M.price)}</b></div>
      <p class="meta">${M.cargo} t · ${M.pax} cabines · vitesse ${M.speed.toFixed(2).replace('.',',')}${M.mine?` · extraction ${M.mine*5} t/j`:''}${M.stealth>0.3?' · discret':''} · ${fmtCr(M.upkeep)}/j</p>
      <div class="row"><span class="muted">${esc(M.maker)}</span><span class="flex"></span>${lock?`<span class="lock">Recherche : ${esc(TECH.find(t=>t.id===M.tech).name)}</span>`:`<button class="btn sec" data-a="buy" data-m="${k}" ${full||G.cash<M.price?'disabled':''}>Acheter</button>`}</div></article>`;}).join('')}`};},
  crew(){const HP=G.pilots.filter(p=>!p.me);return {h:`<div class="row gap"><div class="kpi"><b>${G.pilots.length}</b><span>pilotes</span></div><div class="kpi"><b>${HP.length?Math.round(HP.reduce((a,p)=>a+p.morale,0)/HP.length):'—'}</b><span>moral moyen</span></div><div class="kpi"><b>${fmtCr(G.pilots.reduce((a,p)=>a+p.salary,0))}</b><span>salaires/j</span></div></div>
@@ -1026,8 +1070,8 @@ function sysPop(id,x,y){const s=SYSM[id],S0=G.sys[id];MAP.sel={k:'sys',id};if(!v
    <div class="row gap"><button class="btn" data-a="sysc" data-id="${id}">${nc} contrat${nc>1?'s':''} au départ</button>${F('infra')?`<button class="btn sec" data-a="sysb" data-id="${id}">Construire</button>`:''}</div>`,x,y);}
 function shipPop(id,x,y){const s=shipById(id);MAP.sel={k:'ship',id};const p=pilotById(s.pilot);
   popOpen(`<div class="ph2"><b>${esc(s.name)}</b><span>${esc(MODELS[s.model].role)}</span></div><p class="state" style="color:${stCol(s)}">${esc(shipStateTxt(s))}</p>
-   ${s.job?`<p class="meta">« ${esc(cTitle(s.job.c))} »</p>`:''}<p class="meta">${p?esc(p.name)+' · moral '+Math.round(p.morale):'<span class="neg">Sans pilote</span>'}</p>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal,'État')}
-   <div class="row gap"><button class="btn sec" data-a="shipd" data-id="${id}">Détails</button></div>`,x,y);}
+   ${s.job?`<p class="meta">« ${esc(cTitle(s.job.c))} »${s.job.c.type==='pax'?` · ligne jusqu'au jour ${Math.ceil(s.job.until)}`:''}</p>`:''}<p class="meta">${p?esc(p.name)+' · moral '+Math.round(p.morale):'<span class="neg">Sans pilote</span>'}</p>${bar(1-s.wear/100,s.wear>70?PAL.coral:PAL.teal,'État')}
+   <div class="row gap"><button class="btn sec" data-a="shipd" data-id="${id}">Détails</button>${s.job&&s.job.c.type==='pax'&&s.job.until>G.day?`<button class="btn ghost" data-a="abandon" data-id="${id}">Arrêter la ligne</button>`:''}</div>`,x,y);}
 
 /* --- toasts --- */
 function toast(txt,kind){if(OFFLINE||!G||G.demo)return;const box=$('#toasts');if(!box)return;const t=document.createElement('div');t.className='toast mat '+(kind||'');t.innerHTML=`${ic(kind==='good'?'check':kind==='bad'||kind==='warn'?'alert':'spark',16)}<span>${esc(txt)}</span>`;
@@ -1061,6 +1105,8 @@ const ACT={
  stopmine:b=>{const s=shipById(+b.dataset.id);s.state='idle';renderPanel();},
  maint:b=>{const s=shipById(+b.dataset.id);if(sendMaint(s)){ok(b);renderPanel();}},
  sellask:b=>confirmInline(b,'Confirmer la vente',()=>{const s=shipById(+b.dataset.id);const v=Math.round(shipValue(s));earn(v,'Vente');const p=pilotById(s.pilot);if(p)p.ship=null;G.ships=G.ships.filter(x=>x!==s);log(`${s.name} vendu ${fmtCr(v)}.`,'info');blip('cash');back();}),
+ buyused:b=>{const u=(G.used||[]).find(x=>x.id==b.dataset.id);if(!u||G.cash<u.price||G.ships.length>=fleetCap())return;spend(u.price,'Achat d\'occasion');G.used=G.used.filter(x=>x!==u);const free=G.pilots.find(p=>!p.ship);const s=addShip(u.model,G.hq,free||null);s.wear=u.wear;s.auto=!!free&&!free.me;s.name=MODELS[u.model].name+' d\'occasion'+(G.ships.filter(x=>x.model===u.model).length>1?' '+G.ships.filter(x=>x.model===u.model).length:'');log(`Tu achètes ${s.name} à ${u.seller}.`,'good');ok(b,`${s.name} t'attend à ${SYSM[G.hq].name}`);renderPanel();},
+ abandon:b=>{const s=shipById(+b.dataset.id);const r=abandonJob(s);ok(b,r==='line'?'La ligne s\'arrêtera après ce trajet':'Contrat abandonné');renderPanel();if($('#pop').classList.contains('show'))popClose();},
  buy:b=>{const k=b.dataset.m,M=MODELS[k];if(G.cash<M.price||G.ships.length>=fleetCap())return;spend(M.price,'Achat de vaisseau');const free=G.pilots.find(p=>!p.ship);const s=addShip(k,G.hq,free||null);s.wear=0;s.auto=true;
    log(`Nouveau vaisseau : ${s.name}${free?', piloté par '+free.name:''}.`,'good');ok(b,`${s.name} livré à ${SYSM[G.hq].name}`);renderPanel();},
  hire:b=>{const p=G.pool.find(x=>x.id==b.dataset.id);if(!p)return;spend(p.salary*5,'Embauche');G.pool=G.pool.filter(x=>x!==p);G.pilots.push(p);const s=G.ships.find(x=>!x.pilot);if(s){s.pilot=p.id;p.ship=s.id;}
@@ -1140,7 +1186,7 @@ function menuAct(v,b){blip('tap');
   if(v==='loadin'){if(loadSlot(+b.dataset.i))startLoaded();return;}
   if(v==='del'){confirmInline(b,'Sûr ?',()=>{try{localStorage.removeItem(SKEY(+b.dataset.i));}catch(e){}renderMenu();});return;}
   if(v==='keep'){G.over=null;G.scen='sandbox';G.speed=1;$('#modal').classList.add('hidden');saveGame();topUpdate();return;}}
-function startLoaded(fresh){hideMenu();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
+function startLoaded(fresh){hideMenu();if(G&&!G.used)genUsed();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
   if(!fresh){const rep=offlineCatchUp();if(rep&&rep.days>0.2){queueEvent({title:'Pendant ton absence',icon:'spark',good:true,txt:`${rep.h.toFixed(1).replace('.',',')} h d'absence, soit ${rep.days.toFixed(1).replace('.',',')} jours de jeu. Tes pilotes ont fait ${rep.deliv} livraison${rep.deliv>1?'s':''} : ${fmtCr(rep.cash,true)}.`,choices:[{t:'Reprendre la main',f:()=>{}}],def:0});}}
   MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();if(!fresh&&G.career&&G.tut>=0&&G.tut<TUT.length)setTimeout(tutShow,300);
   if(fresh&&G.career){G.speed=0;setTimeout(()=>{tutStart();topUpdate();},400);}
@@ -1175,7 +1221,7 @@ document.addEventListener('DOMContentLoaded',boot);
 const kStr=n=>fmtCr(n);
 const MILESTONES=[
  {t:'Gagner tes premiers 25 000 cr',ok:g=>g.cash>=25000,prog:g=>g.cash/25000,txt:g=>fmtCr(g.cash)+' / 25 000 cr'},
- {t:'Devenir Artisan : 150 000 cr de valeur',ok:()=>coValue()>=1.5e5,prog:()=>coValue()/1.5e5,txt:()=>fmtCr(coValue())+' / 150 000 cr'},
+ {t:'Devenir Artisan : 120 000 cr de valeur',ok:()=>coValue()>=1.2e5,prog:()=>coValue()/1.2e5,txt:()=>fmtCr(coValue())+' / 120 000 cr'},
  {t:'Acheter un 2e vaisseau et recruter un pilote',ok:g=>g.ships.length>=2&&g.pilots.some(p=>!p.me),prog:g=>((g.ships.length>=2)+g.pilots.some(p=>!p.me))/2,txt:g=>`${g.ships.length>=2?'✓':'·'} vaisseau  ${g.pilots.some(p=>!p.me)?'✓':'·'} pilote`},
  {t:'Devenir Transporteur : 500 000 cr de valeur',ok:()=>coValue()>=5e5,prog:()=>coValue()/5e5,txt:()=>fmtCr(coValue())+' / 500 000 cr'},
  {t:'Devenir Compagnie : 2 M cr de valeur',ok:()=>coValue()>=2e6,prog:()=>coValue()/2e6,txt:()=>fmtCr(coValue())+' / 2 M cr'},
@@ -1184,7 +1230,7 @@ const MILESTONES=[
  {t:'Racheter Kael Logistique',ok:g=>!!g.flags.took_kael,prog:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?r.ownedByPlayer/0.51:1;},txt:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?Math.round(r.ownedByPlayer*100)+' % / 51 % des actions':'Racheté';}},
  {t:'Bâtir un Empire : 30 M cr de valeur',ok:()=>coValue()>=3e7,prog:()=>coValue()/3e7,txt:()=>fmtCr(coValue())+' / 30 M cr'}];
 const UNLOCK_TXT=[null,
- {t:'Te voilà Artisan',b:'Le chantier est ouvert : achète un deuxième vaisseau dans Flotte. Puis recrute un pilote dans Équipage. Un pilote recruté peut voler seul en pilote automatique pendant que tu choisis tes propres contrats. Les lignes de passagers apparaissent aussi.',spot:'#r_fleet'},
+ {t:'Te voilà Artisan',b:'Le chantier est ouvert : dans Flotte › Acheter, regarde les occasions de la semaine, bien moins chères que le neuf. Puis recrute un pilote dans Équipage. Un pilote recruté peut voler seul en pilote automatique pendant que tu choisis tes propres contrats. Les lignes de passagers apparaissent aussi.',spot:'#r_fleet'},
  {t:'Transporteur !',b:'Les grandes compagnies t\'ont remarqué : Consortium Vega, Kael Logistique, Maison d\'Orfeu. Leurs parts de marché s\'affichent autour des systèmes. Empire ouvre les hangars, dépôts et ateliers ; Finances ouvre la banque. La contrebande paie bien, mais gare aux douanes.',spot:'#r_empire'},
  {t:'Une vraie compagnie',b:'Recherche, mines et usines sont disponibles dans Empire. Les factions te connaissent : sers leurs systèmes pour toucher des subventions (Finances › Factions). Les événements deviennent plus fréquents.',spot:'#r_empire'},
  {t:'Consortium',b:'La Bourse ouvre dans Finances : achète les actions des rivaux jusqu\'à l\'OPA. Les stations privées se construisent dans Empire. Garde plus de 50 % de ta propre compagnie.',spot:'#r_finance'},

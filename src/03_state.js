@@ -54,7 +54,7 @@ function newGame(opt){
     for(const z of r.zone)G.sys[z].del[r.id]=r.ships*0.11/Math.max(1,r.zone.length/3)/0.033*0.9;}
   for(const s of SYS)G.sys[s.id].del.ind=s.pop*0.12/0.033;
   if(!career&&(!sc||sc.id!=='s1'))for(const s of G.ships)s.auto=true;
-  for(let i=0;i<5;i++)genContracts(true);
+  for(let i=0;i<5;i++)genContracts(true);genUsed();
   updShares();log('Fondation de '+G.coName+' à '+SYSM[G.hq].name+'.','info');
   return G;}
 function addShip(model,loc,pilot){const M=MODELS[model];const n=G.ships.filter(s=>s.model===model).length+1;
@@ -72,7 +72,7 @@ function coValue(){if(!G)return 0;let v=G.cash+infraValue();for(const s of G.shi
   for(const l of G.loans)v-=l.left*l.pay;for(const r of G.rivals)v+=r.ownedByPlayer*rivalValue(r)*0.9;
   return v+Math.max(0,avgProfit())*25;}
 function rivalValue(r){return r.cash+r.ships*520000;}
-const RANKS=[['Indépendant',0],['Artisan',1.5e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
+const RANKS=[['Indépendant',0],['Artisan',1.2e5],['Transporteur',5e5],['Compagnie',2e6],['Consortium',8e6],['Empire',3e7]];
 function rankOf(v){let i=0;RANKS.forEach((r,k)=>{if(v>=r[1])i=k;});return [RANKS[i][0],i];}
 function log(txt,kind){G.journal.push({day:G.day,txt,kind:kind||'info'});if(G.journal.length>160)G.journal.shift();if(typeof onLog==='function')onLog(txt,kind);}
 

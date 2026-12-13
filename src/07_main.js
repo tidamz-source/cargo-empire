@@ -18,6 +18,8 @@ const ACT={
  stopmine:b=>{const s=shipById(+b.dataset.id);s.state='idle';renderPanel();},
  maint:b=>{const s=shipById(+b.dataset.id);if(sendMaint(s)){ok(b);renderPanel();}},
  sellask:b=>confirmInline(b,'Confirmer la vente',()=>{const s=shipById(+b.dataset.id);const v=Math.round(shipValue(s));earn(v,'Vente');const p=pilotById(s.pilot);if(p)p.ship=null;G.ships=G.ships.filter(x=>x!==s);log(`${s.name} vendu ${fmtCr(v)}.`,'info');blip('cash');back();}),
+ buyused:b=>{const u=(G.used||[]).find(x=>x.id==b.dataset.id);if(!u||G.cash<u.price||G.ships.length>=fleetCap())return;spend(u.price,'Achat d\'occasion');G.used=G.used.filter(x=>x!==u);const free=G.pilots.find(p=>!p.ship);const s=addShip(u.model,G.hq,free||null);s.wear=u.wear;s.auto=!!free&&!free.me;s.name=MODELS[u.model].name+' d\'occasion'+(G.ships.filter(x=>x.model===u.model).length>1?' '+G.ships.filter(x=>x.model===u.model).length:'');log(`Tu achètes ${s.name} à ${u.seller}.`,'good');ok(b,`${s.name} t'attend à ${SYSM[G.hq].name}`);renderPanel();},
+ abandon:b=>{const s=shipById(+b.dataset.id);const r=abandonJob(s);ok(b,r==='line'?'La ligne s\'arrêtera après ce trajet':'Contrat abandonné');renderPanel();if($('#pop').classList.contains('show'))popClose();},
  buy:b=>{const k=b.dataset.m,M=MODELS[k];if(G.cash<M.price||G.ships.length>=fleetCap())return;spend(M.price,'Achat de vaisseau');const free=G.pilots.find(p=>!p.ship);const s=addShip(k,G.hq,free||null);s.wear=0;s.auto=true;
    log(`Nouveau vaisseau : ${s.name}${free?', piloté par '+free.name:''}.`,'good');ok(b,`${s.name} livré à ${SYSM[G.hq].name}`);renderPanel();},
  hire:b=>{const p=G.pool.find(x=>x.id==b.dataset.id);if(!p)return;spend(p.salary*5,'Embauche');G.pool=G.pool.filter(x=>x!==p);G.pilots.push(p);const s=G.ships.find(x=>!x.pilot);if(s){s.pilot=p.id;p.ship=s.id;}
@@ -97,7 +99,7 @@ function menuAct(v,b){blip('tap');
   if(v==='loadin'){if(loadSlot(+b.dataset.i))startLoaded();return;}
   if(v==='del'){confirmInline(b,'Sûr ?',()=>{try{localStorage.removeItem(SKEY(+b.dataset.i));}catch(e){}renderMenu();});return;}
   if(v==='keep'){G.over=null;G.scen='sandbox';G.speed=1;$('#modal').classList.add('hidden');saveGame();topUpdate();return;}}
-function startLoaded(fresh){hideMenu();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
+function startLoaded(fresh){hideMenu();if(G&&!G.used)genUsed();coachHide();ADAQ.length=0;$('#modal').classList.add('hidden');EV_QUEUE=[];G.demo=false;if(G.speed===0&&!G.over)G.speed=1;
   if(!fresh){const rep=offlineCatchUp();if(rep&&rep.days>0.2){queueEvent({title:'Pendant ton absence',icon:'spark',good:true,txt:`${rep.h.toFixed(1).replace('.',',')} h d'absence, soit ${rep.days.toFixed(1).replace('.',',')} jours de jeu. Tes pilotes ont fait ${rep.deliv} livraison${rep.deliv>1?'s':''} : ${fmtCr(rep.cash,true)}.`,choices:[{t:'Reprendre la main',f:()=>{}}],def:0});}}
   MAP.safe={l:0,r:86,t:64,b:54};mapFit();topUpdate();saveGame();if(!fresh&&G.career&&G.tut>=0&&G.tut<TUT.length)setTimeout(tutShow,300);
   if(fresh&&G.career){G.speed=0;setTimeout(()=>{tutStart();topUpdate();},400);}

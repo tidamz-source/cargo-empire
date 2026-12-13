@@ -1,6 +1,6 @@
 /* ===== CARGO EMPIRE · données du monde ===== */
 const PAL={ink:'#000000',night:'#07030b',violet:'#3B0855',plum:'#852467',coral:'#FD8083',pink:'#EE227D',steel:'#498099',teal:'#30C0B7'};
-const DAY_SEC=60;            // 1 jour de jeu = 60 s à ×1
+const DAY_SEC=24;            // 1 jour de jeu = 24 s à ×1
 const OFFLINE_CAP_H=8;       // gains hors-ligne plafonnés à 8 h
 const OFFLINE_DAY_PER_H=1;   // hors-ligne : 1 jour de jeu par heure réelle
 

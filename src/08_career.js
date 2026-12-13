@@ -2,7 +2,7 @@
 const kStr=n=>fmtCr(n);
 const MILESTONES=[
  {t:'Gagner tes premiers 25 000 cr',ok:g=>g.cash>=25000,prog:g=>g.cash/25000,txt:g=>fmtCr(g.cash)+' / 25 000 cr'},
- {t:'Devenir Artisan : 150 000 cr de valeur',ok:()=>coValue()>=1.5e5,prog:()=>coValue()/1.5e5,txt:()=>fmtCr(coValue())+' / 150 000 cr'},
+ {t:'Devenir Artisan : 120 000 cr de valeur',ok:()=>coValue()>=1.2e5,prog:()=>coValue()/1.2e5,txt:()=>fmtCr(coValue())+' / 120 000 cr'},
  {t:'Acheter un 2e vaisseau et recruter un pilote',ok:g=>g.ships.length>=2&&g.pilots.some(p=>!p.me),prog:g=>((g.ships.length>=2)+g.pilots.some(p=>!p.me))/2,txt:g=>`${g.ships.length>=2?'✓':'·'} vaisseau  ${g.pilots.some(p=>!p.me)?'✓':'·'} pilote`},
  {t:'Devenir Transporteur : 500 000 cr de valeur',ok:()=>coValue()>=5e5,prog:()=>coValue()/5e5,txt:()=>fmtCr(coValue())+' / 500 000 cr'},
  {t:'Devenir Compagnie : 2 M cr de valeur',ok:()=>coValue()>=2e6,prog:()=>coValue()/2e6,txt:()=>fmtCr(coValue())+' / 2 M cr'},
@@ -11,7 +11,7 @@ const MILESTONES=[
  {t:'Racheter Kael Logistique',ok:g=>!!g.flags.took_kael,prog:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?r.ownedByPlayer/0.51:1;},txt:g=>{const r=g.rivals.find(r=>r.id==='kael');return r?Math.round(r.ownedByPlayer*100)+' % / 51 % des actions':'Racheté';}},
  {t:'Bâtir un Empire : 30 M cr de valeur',ok:()=>coValue()>=3e7,prog:()=>coValue()/3e7,txt:()=>fmtCr(coValue())+' / 30 M cr'}];
 const UNLOCK_TXT=[null,
- {t:'Te voilà Artisan',b:'Le chantier est ouvert : achète un deuxième vaisseau dans Flotte. Puis recrute un pilote dans Équipage. Un pilote recruté peut voler seul en pilote automatique pendant que tu choisis tes propres contrats. Les lignes de passagers apparaissent aussi.',spot:'#r_fleet'},
+ {t:'Te voilà Artisan',b:'Le chantier est ouvert : dans Flotte › Acheter, regarde les occasions de la semaine, bien moins chères que le neuf. Puis recrute un pilote dans Équipage. Un pilote recruté peut voler seul en pilote automatique pendant que tu choisis tes propres contrats. Les lignes de passagers apparaissent aussi.',spot:'#r_fleet'},
  {t:'Transporteur !',b:'Les grandes compagnies t\'ont remarqué : Consortium Vega, Kael Logistique, Maison d\'Orfeu. Leurs parts de marché s\'affichent autour des systèmes. Empire ouvre les hangars, dépôts et ateliers ; Finances ouvre la banque. La contrebande paie bien, mais gare aux douanes.',spot:'#r_empire'},
  {t:'Une vraie compagnie',b:'Recherche, mines et usines sont disponibles dans Empire. Les factions te connaissent : sers leurs systèmes pour toucher des subventions (Finances › Factions). Les événements deviennent plus fréquents.',spot:'#r_empire'},
  {t:'Consortium',b:'La Bourse ouvre dans Finances : achète les actions des rivaux jusqu\'à l\'OPA. Les stations privées se construisent dans Empire. Garde plus de 50 % de ta propre compagnie.',spot:'#r_finance'},

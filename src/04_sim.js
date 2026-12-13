@@ -35,8 +35,9 @@ function mkContract(from,init){
     const fac=rnd()<0.12&&FACTIONS[S0.fac].lawful&&F('lab')?S0.fac:null;if(fac)rw*=1.3;
     if(atWar(from,to)&&!init)return null;
     c={type:fac?'faction':'fret',fac,good:g,qty,reward:Math.round(rw)};}
+  if(c.type==='fret'&&rnd()<0.18){c.express=true;c.reward*=1.5;}
   c.reward=Math.round(c.reward*compFactor(from)/10)*10;
-  Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:G.day+Math.ceil(days*2.3+2+rnd()*3)});
+  Object.assign(c,{id:uid(),from,to,fromSt:rint(0,9),toSt:rint(0,9),days,j,born:G.day,expire:G.day+rint(4,9),deadline:c.type==='pax'?null:c.express?G.day+Math.max(1,Math.round((days*1.25+0.8)*10)/10):G.day+Math.ceil(days*2.3+2+rnd()*3)});
   return c;}
 const deG=g=>{const n=(GOODS[g]||{name:'marchandises'}).name.toLowerCase();return /^[aeiouhéèêàâîôû]/.test(n)?"d'"+n:'de '+n;};
 const cTitle=c=>c.type==='pax'?`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name}`:c.type==='contra'?`${c.qty} t ${deG(c.good)} sans manifeste`:`${c.qty} t ${deG(c.good)}`;
@@ -80,7 +81,7 @@ function arrive(s){
   if(j.phase==='pickup'){s.state='load';s.timer=0.25;j.phase='loading';return;}
   if(j.phase==='deliver'){
     if(c.type==='pax'){const p=pilotById(s.pilot);let earnt=Math.min(shipPax(s),c.pax)*c.fare*(p&&p.traits.includes('charmeur')?1.15:1)*(has('liners')?1.1:1)*(p&&p.traits.includes('star')?1.08:1);
-      if(G.sys[node].infra.station)earnt*=1.1;earnt=Math.round(earnt);earn(earnt,'Passagers');s.earned+=earnt;markDel(node,1);j.trips++;
+      if(G.sys[node].infra.station)earnt*=1.1;earnt=Math.round(earnt);earn(earnt,'Passagers');if(!OFFLINE)floater(node,'+'+fmtCr(earnt));s.earned+=earnt;markDel(node,1);j.trips++;
       if(G.day>=j.until){log(`Ligne ${SYSM[c.from].name} ↔ ${SYSM[c.to].name} terminée : ${j.trips} trajets.`,'good');s.job=null;goIdle(s);G.rep[SYSM[c.from].fac]+=3;return;}
       // retour
       const back=node===c.to?c.from:c.to;s.state='load';s.timer=0.2;j.next=back;j.phase='loading';return;}
@@ -91,7 +92,7 @@ function finishDelivery(s){const j=s.job,c=j.c,p=pilotById(s.pilot);let pay=c.re
   const fac=SYSM[c.to].fac;if(c.type==='faction')G.rep[c.fac]+=8*(has('lobby')?1.5:1);else if(c.type!=='contra')G.rep[fac]+=1.2*(has('lobby')?1.5:1);else{G.rep.frat+=2;}
   if(p){p.xp+=20*(has('training')?1.5:1);if(p.xp>=100*p.skill&&p.skill<5){p.skill++;p.xp=0;log(`${p.name} passe niveau ${p.skill}.`,'good');}}
   log(`${s.name} livre à ${SYSM[c.to].name} : ${fmtCr(pay,true)}${late?' (en retard)':''}.`,late?'warn':'good');
-  if(typeof onDeliver==='function')onDeliver(s,pay,c);
+  if(typeof onDeliver==='function')onDeliver(s,pay,c);if(!OFFLINE)floater(c.to,'+'+fmtCr(pay));
   s.job=null;goIdle(s);}
 function markDel(sys,n){const d=G.sys[sys].del;d.p=(d.p||0)+n;}
 function goIdle(s){s.state='idle';s.path=null;s.job=null;s.cargo=null;}
@@ -115,7 +116,8 @@ function tick(dtDays){
     if(s.state==='move'){const a=s.path[s.seg],b=s.path[s.seg+1];s.prog+=dtDays*shipSpeed(s)/linkDays(a,b);
       const p=pilotById(s.pilot);s.wear=Math.min(100,s.wear+dtDays*1.15/MODELS[s.model].rel*(p&&p.traits.includes('mecano')?0.65:1));
       if(rnd()<dtDays*Math.pow(Math.max(0,(s.wear-45)/55),2)*0.35*(has('predict')?0.6:1)*(p&&p.traits.includes('prudent')?0.7:1)){breakDown(s);continue;}
-      if(s.prog>=1){s.prog=0;s.seg++;s.loc=b;const fin=s.seg>=s.path.length-1;if(!nodeRisks(s,b,fin))continue;if(fin)arrive(s);}}
+      if(s.prog>0.2&&s.prog<0.7&&!s._enc&&rnd()<dtDays*0.9){s._enc=1;if(G.career)encounter(s);}
+      if(s.prog>=1){s.prog=0;s.seg++;s.loc=b;s._enc=0;if(s.extra&&s.seg>=s.path.length-1){earn(s.extra,'Revente');if(!OFFLINE)floater(b,'+'+fmtCr(s.extra));s.extra=0;}const fin=s.seg>=s.path.length-1;if(!nodeRisks(s,b,fin))continue;if(fin)arrive(s);}}
     else if(s.state==='load'||s.state==='maint'||s.state==='broken'||s.state==='rest'){s.timer-=dtDays;if(s.timer<=0){
       if(s.state==='rest'){s.state='idle';continue;}
       if(s.state==='maint'){s.wear=0;s.state='idle';toast(`${s.name} sort de révision`,'good');}
@@ -191,6 +193,7 @@ function weekly(day){
   for(const f in FACTIONS){if(G.rep[f]<25)continue;let n=0;for(const s of SYS)if(s.fac===f)n+=G.sys[s.id].del.p||0;
     if(n>=3){const sub=Math.round(Math.min(90000,n*1600*G.rep[f]/25));earn(sub,'Subvention');log(`Subvention ${FACTIONS[f].de} : ${fmtCr(sub,true)}.`,'good');}}
   for(const f in G.rep)G.rep[f]=clamp(G.rep[f]*0.99,-100,100);
+  genUsed();
   // vivier de pilotes
   G.pool.splice(0,2);while(G.pool.length<5)G.pool.push(mkPilot(rint(1,4)));
   // OPA hostile si tu ne contrôles plus ta compagnie
@@ -281,3 +284,36 @@ function offlineCatchUp(){const h=Math.min(OFFLINE_CAP_H,(Date.now()-(G.savedAt|
   const days=h*OFFLINE_DAY_PER_H,c0=G.cash,d0=G.stats.deliv,j0=G.journal.length;OFFLINE=true;let left=days;
   while(left>0&&!G.over){const st=Math.min(0.05,left);tick(st);left-=st;}OFFLINE=false;
   return {h,days,cash:G.cash-c0,deliv:G.stats.deliv-d0,log:G.journal.slice(j0).slice(-8)};}
+
+/* --- vaisseaux d'occasion (moins chers, déjà usés) --- */
+function genUsed(){const L=['kestrel','kestrel','workhorse','workhorse','lumen','scrapclaw'].concat(G.rank>=2?['hauler','voidstalker']:[]);G.used=[];
+  for(let i=0;i<3;i++){const m=i===0?'kestrel':pick(L);if(MODELS[m].tech&&!has(MODELS[m].tech)&&G.rank<2)continue;const f=0.3+rnd()*0.18;G.used.push({id:uid(),model:m,price:Math.round(MODELS[m].price*f/1000)*1000,wear:rint(35,62),seller:pick(['un ferrailleur de Forge Rouille','une veuve de convoyeur','la Guilde (saisie)','un pilote à la retraite','Kael & Fils (reprise)'])});}}
+/* --- abandon d'une mission --- */
+function abandonJob(s){const j=s.job;if(!j)return;const c=j.c;
+  if(c.type==='pax'){j.until=G.day;log(`${s.name} terminera la ligne après ce trajet.`,'info');return 'line';}
+  const pen=j.phase==='deliver'||j.phase==='unloading'?Math.round(c.reward*0.25):0;if(pen)spend(pen,'Dédit');G.rep[SYSM[c.from].fac]-=2;
+  s.job=null;s.cargo=null;if(s.state==='move'&&s.path)s.path=s.path.slice(0,s.seg+2);else if(s.state==='load')goIdle(s);
+  log(`${s.name} abandonne « ${cTitle(c)} »${pen?` (dédit ${fmtCr(pen)})`:''}.`,'warn');return pen;}
+/* --- rencontres en route : des choix pendant les trajets --- */
+let ENC_CD=0;
+function encounter(s){if(OFFLINE||G.demo||G.day<ENC_CD||!$('#modal').classList.contains('hidden'))return;const p=pilotById(s.pilot);if(!(p&&p.me)&&G.rank>=2)return;
+  ENC_CD=G.day+1.2;const a=SYSM[s.path[s.seg]],b=SYSM[s.path[s.seg+1]],L=linkDays(a.id,b.id),delay=d=>{s.prog=Math.max(-0.5,s.prog-d*shipSpeed(s)/L);};
+  const c=s.job&&s.job.c,dest=SYSM[s.path[s.path.length-1]].name,r=rnd(),who=p&&p.me?'Ton':s.name+' :';
+  const E=[
+   ()=>({title:'Appel de détresse',icon:'alert',txt:`Une navette de mineurs dérive entre ${a.name} et ${b.name}. Les remorquer te ferait perdre une demi-journée.`,
+     choices:[{t:'Les secourir',f:()=>{delay(0.5);const g=rint(2,8)*1000;earn(g,'Récompense');G.rep[a.fac]+=4;toast(`Les mineurs te remercient : ${fmtCr(g,true)}`,'good');}},{t:'Continuer ta route',f:()=>{}}],def:1}),
+   ()=>({title:'Raccourci',icon:'map',txt:`Une nébuleuse coupe la route vers ${b.name}. La traverser fait gagner du temps, mais secoue la coque.`,
+     choices:[{t:'Couper par la nébuleuse',f:()=>{s.prog=Math.min(0.98,s.prog+0.45);s.wear=Math.min(100,s.wear+12);toast('Traversée réussie, coque secouée','warn');}},{t:'Rester sur la route balisée',f:()=>{}}],def:1}),
+   ()=>{const v=rint(3,7)*1000;return {title:'Une caisse en plus',icon:'box',txt:`Au ravitaillement, un inconnu te propose ${fmtCr(v)} pour déposer une caisse sans étiquette à ${dest}. La douane pourrait la trouver.`,
+     choices:[{t:'Accepter la caisse',f:()=>{if(FACTIONS[SYSM[s.path[s.path.length-1]].fac].lawful&&rnd()<0.3){spend(Math.round(v*0.8),'Amende');toast('Douane : la caisse est saisie, amende','bad');}else{earn(v,'Caisse livrée');toast(`Caisse livrée : ${fmtCr(v,true)}`,'good');}}},{t:'Refuser',f:()=>{}}],def:1};},
+   ()=>({title:'Épave dérivante',icon:'spark',txt:`Les capteurs repèrent une épave près de ${b.name}. La fouiller prend quelques heures.`,
+     choices:[{t:'Fouiller l\'épave',f:()=>{delay(0.3);if(rnd()<0.75){const g=rint(2,9)*1000;earn(g,'Récupération');toast(`Pièces revendables : ${fmtCr(g,true)}`,'good');}else{s.wear=Math.min(100,s.wear+10);toast('Piège à pillards : coque abîmée','bad');}}},{t:'Passer ton chemin',f:()=>{}}],def:1}),
+   ()=>({title:'Contrôle de patrouille',icon:'flag',txt:`Une patrouille ${FACTIONS[b.fac].de} veut inspecter ta soute. Ça prendra du temps… à moins d'un petit geste.`,
+     choices:[{t:'Laisser inspecter',f:()=>{delay(0.25);G.rep[b.fac]+=1;}},{t:'Glisser 1 500 cr',f:()=>{spend(1500,'Pot-de-vin');G.rep[b.fac]-=2;}}],def:0}),
+   ()=>({title:'Voyant rouge',icon:'wrench',txt:`Un injecteur fatigue. Tu peux bricoler toi-même ou payer un remorqueur rapide.`,
+     choices:[{t:'Bricoler (usure +8)',f:()=>{s.wear=Math.min(100,s.wear+8);delay(0.15);}},{t:'Payer 2 000 cr',f:()=>{spend(2000,'Dépannage');}}],def:0}),
+   ()=>{if(!c||c.type!=='fret')return null;const bonus=Math.round(c.reward*0.3);return {title:'Client pressé',icon:'spark',txt:`Le client de « ${cTitle(c)} » propose ${fmtCr(bonus)} de prime si tu pousses les moteurs. Ça use le vaisseau.`,
+     choices:[{t:'Pousser les moteurs',f:()=>{s.prog=Math.min(0.98,s.prog+0.3);s.wear=Math.min(100,s.wear+7);c.reward+=bonus;toast(`Prime promise : ${fmtCr(bonus,true)}`,'good');}},{t:'Garder ton allure',f:()=>{}}],def:1};},
+   ()=>{const g=pick(['silk','chips','meds','he3']),q=rint(2,4),buy=Math.round(GOODS[g].base*q*0.55),sell=Math.round(priceOf(s.path[s.path.length-1],g)*q);return {title:'Marchand ambulant',icon:'box',txt:`Un marchand brade ${q} t ${deG(g)} pour ${fmtCr(buy)}. À ${dest}, ça se revend environ ${fmtCr(sell)}.`,
+     choices:[{t:`Acheter (${fmtCr(buy)})`,f:()=>{spend(buy,'Achat');s.extra=(s.extra||0)+Math.round(sell*(0.8+rnd()*0.4));toast('Marchandise à bord','good');}},{t:'Non merci',f:()=>{}}],def:1};}];
+  let e=null;for(let i=0;i<5&&!e;i++)e=pick(E)();if(e)queueEvent(e);}
